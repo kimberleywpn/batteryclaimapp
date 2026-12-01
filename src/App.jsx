@@ -10,6 +10,7 @@ import {
   message,
   Modal,
   notification,
+  Popconfirm,
   Segmented,
   Select,
   Space,
@@ -640,13 +641,32 @@ const salesViews = [
   { id: "history", label: "Review History" },
 ];
 function SalesApprovals({ claims, onClaimSaved, session }) {
-  const [view, setView] = useState(() => new URLSearchParams(window.location.search).get("view") === "pending" ? "pending" : "progress");
+  const [view, setView] = useState(() => new URLSearchParams(window.location.search).get("view") === "progress" ? "progress" : "pending");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [preview, setPreview] = useState(null);
   const [review, setReview] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkClaims, setBulkClaims] = useState(null);
+  const [approvingId, setApprovingId] = useState(null);
+  const [requestId, setRequestId] = useState(null);
+  const [requestComment, setRequestComment] = useState("");
+  const requestReviewFromList = async (claim) => {
+    if (!requestComment.trim()) { message.error("Enter a reason for review."); return; }
+    setApprovingId(claim.id);
+    try {
+      const result = await api(`/api/claims/${encodeURIComponent(claim.id)}/approval`, {
+        method: "PUT",
+        body: JSON.stringify({ version: claim.version, data: { decision: "review_requested", comments: requestComment.trim() } }),
+      });
+      onClaimSaved(result.claim);
+      setRequestId(null);
+      setRequestComment("");
+      setSelectedIds((current) => current.filter((id) => id !== claim.id));
+      message.success("Admin review requested");
+    } catch (error) { message.error(error.message || "Could not request review."); }
+    finally { setApprovingId(null); }
+  };
   const pageSize = 10;
   const canApprove = ["owner", "sales"].includes(session.role);
   const canApproveClaim = (claim) => session.role === "owner" || (
@@ -700,6 +720,22 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
         : c.status === "sales"
           ? "Awaiting Sales Approval"
           : "Approved";
+  const approveFromList = async (claim) => {
+        setApprovingId(claim.id);
+        try {
+          const result = await api(`/api/claims/${encodeURIComponent(claim.id)}/approval`, {
+            method: "PUT",
+            body: JSON.stringify({ version: claim.version, data: { decision: "approved", comments: "" } }),
+          });
+          onClaimSaved(result.claim);
+          setSelectedIds((current) => current.filter((id) => id !== claim.id));
+          message.success(`${claim.serial} approved`);
+        } catch (error) {
+          message.error(error.message || "Could not approve this case. Refresh and try again.");
+        } finally {
+          setApprovingId(null);
+        }
+  };
   return (
     <>
       <section className="sales-metrics">
@@ -790,29 +826,46 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
                       {c.branchName}
                     </small>
                   )}
-                  <div className="case-area">{shown(c.area)}</div>
-                  <div className="case-agent">{shown(c.salesperson)}</div>
+                  {view !== "pending" && <div className="case-area">{shown(c.area)} · {shown(c.salesperson)}</div>}
                 </div>
-                <div>
+                {view !== "pending" && <div>
                   <div className="stage-title">{status(c)}</div>
                   <div className="stage-next">
                     {inProgress ? stageDetail(c, view) : shown(c.admin?.result)}
                   </div>
-                </div>
+                </div>}
+                {view === "pending" && (
+                  <div className="sales-review-facts">
+                    <div className="sales-test-line"><b>Used months</b><span>{shown(c.batteryUsedMonths)}</span></div>
+                    <div className="sales-test-line"><b>Before charge</b><span>{shown(c.warehouse?.preOcv)} V · {shown(c.warehouse?.preCca)} CCA</span><span>{shown(c.warehouse?.preResult)}</span></div>
+                    <div className="sales-test-line"><b>After charge</b><span>{shown(c.warehouse?.postOcv)} V · {shown(c.warehouse?.postCca)} CCA</span><span>{shown(c.warehouse?.postResult || c.warehouse?.result)}</span></div>
+                    <div className="sales-proposed"><span>Result</span><strong>{shown(c.admin?.result)}</strong></div>
+                    {c.admin?.remarks1 && <div className="sales-remarks"><b>Remarks</b> {c.admin.remarks1}</div>}
+                  </div>
+                )}
+                <div className="sales-card-actions">
+                {view === "pending" && canApproveClaim(c) && <>
+                  <Popconfirm placement="topLeft" title={`Approve ${c.serial}?`} okText="Approve" cancelText="Cancel" onConfirm={() => approveFromList(c)} disabled={!!approvingId}>
+                    <AppButton className="primary" loading={approvingId === c.id} disabled={!!approvingId}>Approve</AppButton>
+                  </Popconfirm>
+                  <AppButton className="secondary" disabled={!!approvingId} onClick={() => { setRequestId(c.id); setRequestComment(""); }}>Request Review</AppButton>
+                </>}
                 <AppButton
                   className={
-                    inProgress || !canApproveClaim(c) ? "secondary" : "primary"
+                    "secondary"
                   }
-                  onClick={() => (inProgress ? setPreview(c) : setReview(c))}
+                  onClick={() => (inProgress || view === "pending" ? setPreview(c) : setReview(c))}
                 >
                   {inProgress
                     ? "View Case"
-                    : decided
-                      ? "View Decision"
-                      : canApproveClaim(c)
-                        ? "Review Result"
-                        : "View Result"}
+                    : decided ? "View Decision" : "View Details"}
                 </AppButton>
+                </div>
+                {requestId === c.id && <div className="sales-inline-review">
+                  <label htmlFor={`review-${c.id}`}>Reason for admin review</label>
+                  <Input.TextArea id={`review-${c.id}`} value={requestComment} onChange={(event) => setRequestComment(event.target.value)} rows={2} maxLength={2000} disabled={!!approvingId} />
+                  <Space><AppButton className="primary" loading={approvingId === c.id} disabled={!!approvingId || !requestComment.trim()} onClick={() => requestReviewFromList(c)}>Send Request</AppButton><AppButton disabled={!!approvingId} onClick={() => setRequestId(null)}>Cancel</AppButton></Space>
+                </div>}
               </article>
             );
           })}
