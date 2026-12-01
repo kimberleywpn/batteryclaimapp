@@ -26,8 +26,8 @@
 .sales-test-line { display: grid; grid-template-columns: 95px max-content minmax(0, 1fr); gap: 2px 8px; align-items: baseline; }
 .sales-test-line > span:last-child { grid-column: auto; }
 .sales-test-line b, .sales-remarks b { font-weight: 500; color: var(--muted); }
-.sales-proposed { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 3px; }
-.sales-proposed > span { width: 110px; flex-shrink: 0; }
+.sales-proposed { display: grid; grid-template-columns: 95px minmax(0, 1fr); gap: 8px; align-items: baseline; margin-top: 3px; }
+.sales-proposed > span { width: auto; }
 .sales-remarks { line-height: 1.4; }
 .sales-remarks b { margin-right: 8px; }
 .sales-workspace .sales-bulk-bar { padding-block: 8px; }
