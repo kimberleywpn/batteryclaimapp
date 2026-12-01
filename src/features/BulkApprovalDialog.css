@@ -1,4 +1,7 @@
 .sales-bulk-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -10,6 +13,38 @@
 }
 .sales-bulk-bar .primary { margin-left: auto; }
 .sales-card.sales-selectable { position: relative; padding-left: 50px; }
+.sales-card:has(.sales-review-facts) { grid-template-columns: minmax(130px, .9fr) minmax(160px, 1.2fr) minmax(150px, 1fr); }
+.sales-review-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 18px; padding-top: 10px; border-top: 1px solid var(--line); font-size: .8rem; min-width: 0; overflow-wrap: anywhere; }
+.sales-review-facts strong { color: var(--blue-dark); font-size: .86rem; }
+.sales-review-facts span { color: var(--muted); }
+.sales-card-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 7px; }
+.sales-card-actions .ant-btn { white-space: normal; }
+.sales-inline-review { grid-column: 1 / -1; display: grid; gap: 8px; padding: 12px; background: var(--blue-soft); border-radius: 5px; font-size: .82rem; }
+.sales-workspace .sales-card { padding-block: 12px; gap: 10px 20px; }
+.sales-card:has(.sales-review-facts) { grid-template-columns: 165px minmax(180px, 1fr) minmax(330px, 1.6fr); align-items: start; column-gap: 18px; }
+.sales-review-facts { grid-column: auto; display: grid; gap: 5px; padding: 0 0 0 16px; border-top: 0; border-left: 1px solid var(--line); }
+.sales-test-line { display: grid; grid-template-columns: 95px minmax(0, 1fr); gap: 2px 8px; align-items: baseline; }
+.sales-test-line > span:last-child { grid-column: 2; }
+.sales-test-line b, .sales-remarks b { font-weight: 500; color: var(--muted); }
+.sales-proposed { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 3px; }
+.sales-proposed > span { width: 110px; flex-shrink: 0; }
+.sales-remarks { line-height: 1.4; }
+.sales-remarks b { margin-right: 8px; }
+.sales-workspace .sales-bulk-bar { padding-block: 8px; }
+.sales-workspace .sales-status-tabs .ant-tabs-tab { padding-block: 8px; }
+.sales-workspace .list-toolbar { padding-block: 8px; }
+.sales-card-actions { gap: 6px; }
+.sales-card-actions .ant-btn { min-height: 32px; padding-block: 4px; }
+@media (width <= 800px) {
+  .sales-card:has(.sales-review-facts) { grid-template-columns: 150px minmax(0, 1fr); }
+  .sales-review-facts { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); padding: 8px 0 0; }
+}
+@media (width <= 600px) {
+  .sales-card:has(.sales-review-facts) { grid-template-columns: minmax(0, 1fr); }
+  .sales-test-line { grid-template-columns: 95px minmax(0, 1fr); gap: 2px 8px; }
+  .sales-test-line > span:last-child { grid-column: 2; }
+  .sales-workspace .sales-card { gap: 8px; }
+}
 .sales-case-select { position: absolute; top: 22px; left: 18px; }
 .bulk-approval-summary { color: var(--muted); }
 .bulk-approval-list { max-height: 44vh; overflow: auto; margin: 16px 0; }
@@ -20,6 +55,9 @@
 .bulk-approval-case p { grid-column: 1 / -1; color: #b42335; margin: 0; font-size: .82rem; }
 .bulk-approval-comments { display: grid; gap: 8px; }
 @media (width <= 600px) {
+  .sales-card:has(.sales-review-facts) { grid-template-columns: minmax(0, 1fr); }
+  .sales-card-actions { width: 100%; }
+  .sales-card-actions .primary { flex: 1; justify-content: center; }
   .sales-bulk-bar { padding: 12px; gap: 10px; }
   .sales-bulk-bar .primary { width: 100%; margin-left: 0; justify-content: center; }
   .sales-card.sales-selectable { padding-left: 44px; }
