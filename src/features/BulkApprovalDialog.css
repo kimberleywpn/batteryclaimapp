@@ -23,8 +23,8 @@
 .sales-workspace .sales-card { padding-block: 12px; gap: 10px 20px; }
 .sales-card:has(.sales-review-facts) { grid-template-columns: 165px minmax(180px, 1fr) minmax(330px, 1.6fr); align-items: start; column-gap: 18px; }
 .sales-review-facts { grid-column: auto; display: grid; gap: 5px; padding: 0 0 0 16px; border-top: 0; border-left: 1px solid var(--line); }
-.sales-test-line { display: grid; grid-template-columns: 95px minmax(0, 1fr); gap: 2px 8px; align-items: baseline; }
-.sales-test-line > span:last-child { grid-column: 2; }
+.sales-test-line { display: grid; grid-template-columns: 95px max-content minmax(0, 1fr); gap: 2px 8px; align-items: baseline; }
+.sales-test-line > span:last-child { grid-column: auto; }
 .sales-test-line b, .sales-remarks b { font-weight: 500; color: var(--muted); }
 .sales-proposed { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-top: 3px; }
 .sales-proposed > span { width: 110px; flex-shrink: 0; }
@@ -41,8 +41,8 @@
 }
 @media (width <= 600px) {
   .sales-card:has(.sales-review-facts) { grid-template-columns: minmax(0, 1fr); }
-  .sales-test-line { grid-template-columns: 95px minmax(0, 1fr); gap: 2px 8px; }
-  .sales-test-line > span:last-child { grid-column: 2; }
+  .sales-test-line { grid-template-columns: 95px max-content minmax(0, 1fr); gap: 2px 8px; }
+  .sales-test-line > span:last-child { grid-column: auto; }
   .sales-workspace .sales-card { gap: 8px; }
 }
 .sales-case-select { position: absolute; top: 22px; left: 18px; }
