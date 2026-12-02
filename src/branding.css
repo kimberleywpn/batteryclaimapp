@@ -1073,6 +1073,24 @@
   padding: 0;
 }
 
+.warehouse-photo-groups {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.warehouse-photo-groups > .upload-section {
+  grid-column: auto;
+  min-width: 0;
+}
+
+@media (max-width: 480px) {
+  .warehouse-photo-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .admin-dialog .additional-details.ant-collapse {
   border: 1px solid var(--line);
   border-radius: 6px;
