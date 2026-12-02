@@ -71,7 +71,7 @@ const pagesForRole = (role) => {
   if (role === "manager") return pages.filter((item) => item.id === "dashboard");
   if (role === "sales") return pages.filter((item) => ["sales", "dashboard"].includes(item.id));
   if (role === "warehouse_preview") return pages.filter((item) => ["claims", "stock"].includes(item.id));
-  return ["owner", "admin"].includes(role) ? pages : pages.filter((item) => item.id !== "stock");
+  return ["master", "owner", "admin"].includes(role) ? pages : pages.filter((item) => item.id !== "stock");
 };
 const roleLabel = (role) => role === "warehouse_preview" ? "Warehouse Preview" : role;
 
@@ -669,8 +669,8 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
     finally { setApprovingId(null); }
   };
   const pageSize = 10;
-  const canApprove = ["owner", "sales"].includes(session.role);
-  const canApproveClaim = (claim) => session.role === "owner" || (
+  const canApprove = ["master", "owner", "sales"].includes(session.role);
+  const canApproveClaim = (claim) => ["master", "owner"].includes(session.role) || (
     session.role === "sales" && String(session.agent || "").toLowerCase() === String(claim.salesperson || "").toLowerCase()
   );
   const categories = useMemo(
@@ -773,7 +773,7 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
               placeholder="Search Claim Or Salesperson"
               allowClear
             />
-            {["owner", "admin"].includes(session.role) && <NotifySalesperson claims={claims} session={session} />}
+            {["master", "owner", "admin"].includes(session.role) && <NotifySalesperson claims={claims} session={session} />}
           </div>
         </div>
         {view === "pending" && canApprove && (
@@ -1076,8 +1076,8 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
   const [completionResult, setCompletionResult] = useState(null);
   const settlementView = view === "admin" && subfilter === "approved";
   const completionMissing = (claim) => [claim.approval?.decision !== "approved" && "Sales Approval", !String(claim.admin?.result || "").trim() && "Result", !String(claim.admin?.settleDate || "").trim() && "Settle Date"].filter(Boolean);
-  const canManage = ["owner", "admin"].includes(session.role);
-  const canRunWarehouse = ["owner", "admin", "warehouse_preview"].includes(session.role);
+  const canManage = ["master", "owner", "admin"].includes(session.role);
+  const canRunWarehouse = ["master", "owner", "admin", "warehouse_preview"].includes(session.role);
   const canViewAdminProcess = canRunWarehouse;
   const pageSize = 10;
   useEffect(() => {
