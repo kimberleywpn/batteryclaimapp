@@ -1069,6 +1069,11 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState(null);
+  const [completionOpen, setCompletionOpen] = useState(false);
+  const [completionBusy, setCompletionBusy] = useState(false);
+  const [completionResult, setCompletionResult] = useState(null);
+  const settlementView = view === "admin" && subfilter === "approved";
+  const completionMissing = (claim) => [claim.approval?.decision !== "approved" && "Sales Approval", !String(claim.admin?.result || "").trim() && "Result", !String(claim.admin?.settleDate || "").trim() && "Settle Date"].filter(Boolean);
   const canManage = ["owner", "admin"].includes(session.role);
   const canRunWarehouse = ["owner", "admin", "warehouse_preview"].includes(session.role);
   const canViewAdminProcess = canRunWarehouse;
@@ -1121,13 +1126,41 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
     (page - 1) * pageSize,
     page * pageSize,
   );
-  const selectableVisible = view === "reported" ? visible.filter((claim) => claim.status === "reported" && !claim.warehouse?.receivedDate) : [];
+  const selectableVisible = settlementView && canManage ? visible.filter((claim) => claim.status === "settlement") : view === "reported" ? visible.filter((claim) => claim.status === "reported" && !claim.warehouse?.receivedDate) : [];
   const allVisibleSelected = selectableVisible.length > 0 && selectableVisible.every((claim) => selectedIds.includes(claim.id));
   useEffect(() => setPage(1), [query, view]);
   useEffect(() => setSubfilter("all"), [view]);
   useEffect(() => setPage(1), [subfilter]);
   useEffect(() => setPage(1), [dateSort]);
-  useEffect(() => setSelectedIds([]), [view]);
+  useEffect(() => setSelectedIds([]), [view, subfilter, query]);
+  async function completeCases(items) {
+    setCompletionBusy(true);
+    setCompletionResult(null);
+    const errors = [];
+    let completed = 0;
+    try {
+      for (const claim of items) {
+        const missing = completionMissing(claim);
+        if (claim.status !== "settlement" || missing.length) {
+          errors.push(`${claim.serial}: ${missing.join(", ") || "No longer awaiting settlement"}`);
+          continue;
+        }
+        try {
+          // Preserve supporting documents when using the existing admin endpoint.
+          const documents = await api(`/api/claims/${encodeURIComponent(claim.id)}/attachments`);
+          const result = await api(`/api/claims/${encodeURIComponent(claim.id)}/admin`, {
+            method: "PUT",
+            body: JSON.stringify({ version: claim.version, action: "complete", data: claim.admin, files: documents.attachments || [] }),
+          });
+          onClaimSaved(result.claim);
+          setSelectedIds((current) => current.filter((id) => id !== claim.id));
+          completed++;
+        } catch (err) { errors.push(`${claim.serial}: ${err.message}`); }
+      }
+      setCompletionResult({ completed, errors });
+      if (completed) message.success(`${completed} case${completed === 1 ? "" : "s"} completed`);
+    } finally { setCompletionBusy(false); }
+  }
   async function bulkReceive() {
     setBulkBusy(true);
     setBulkResult(null);
@@ -1275,14 +1308,23 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
             </AppButton>
           </div>
         )}
+        {settlementView && canManage && <div className="bulk-receive-bar">
+          <Checkbox checked={allVisibleSelected} indeterminate={!allVisibleSelected && selectableVisible.some((claim) => selectedIds.includes(claim.id))} disabled={completionBusy || !selectableVisible.length} onChange={(event) => {
+            const ids = selectableVisible.map((claim) => claim.id);
+            setSelectedIds((current) => event.target.checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
+          }}>Select This Page</Checkbox>
+          <span>{selectedIds.length} selected</span>
+          <AppButton className="primary" disabled={completionBusy || !selectedIds.length} onClick={() => { setCompletionResult(null); setCompletionOpen(true); }}>Complete Selected</AppButton>
+        </div>}
+        {settlementView && completionResult && !completionOpen && <Alert type={completionResult.errors.length ? "warning" : "success"} showIcon message={`${completionResult.completed} completed`} description={completionResult.errors.map((error) => <div key={error}>{error}</div>)} />}
         <div className="claim-list">
           {visible.map((c) => (
               <article className="claim-card" key={c.id}>
-              {view === "reported" && canRunWarehouse && (
+              {((view === "reported" && canRunWarehouse) || (settlementView && canManage)) && (
                 <Checkbox
                   className="claim-select"
                   checked={selectedIds.includes(c.id)}
-                  disabled={c.status !== "reported" || !!c.warehouse?.receivedDate}
+                  disabled={completionBusy || (!settlementView && (c.status !== "reported" || !!c.warehouse?.receivedDate))}
                   aria-label={`Select ${c.caseNumber || c.serial}`}
                   onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, c.id] : current.filter((id) => id !== c.id))}
                 />
@@ -1318,6 +1360,11 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
                 <div>
                   <div className="stage-title">{stageLabel(c.status)}</div>
                   <div className="stage-next">{stageDetail(c, view)}</div>
+                  {settlementView && <>
+                    <div className="stage-next">Result: {shown(c.admin?.result)}</div>
+                    <div className="stage-next">Settle Date: {shown(c.admin?.settleDate)} · WAN: {shown(c.admin?.wanNo)}</div>
+                    <div className="stage-next">{completionMissing(c).length ? `Missing: ${completionMissing(c).join(", ")}` : "Ready to complete"}</div>
+                  </>}
                   {["admin", "settlement"].includes(c.status) && c.admin?.pendingReason && (
                     <div className="stage-pending-reason">
                       Pending: {c.admin.pendingReason}
@@ -1338,9 +1385,12 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
                       className="secondary"
                       onClick={() => setAdminClaim(c)}
                     >
-                      {canManage ? "Admin Process" : "View Admin Process"}
+                      {settlementView && canManage ? "Edit Settlement" : canManage ? "Admin Process" : "View Admin Process"}
                     </AppButton>
                   )}
+                  {settlementView && canManage && <Popconfirm placement="topLeft" title={`Complete ${c.serial}?`} okText="Complete" disabled={completionBusy || completionMissing(c).length > 0} onConfirm={() => completeCases([c])}>
+                    <AppButton className="primary" disabled={completionBusy || completionMissing(c).length > 0}>Complete</AppButton>
+                  </Popconfirm>}
                 </div>
               )}
               </article>
@@ -1360,6 +1410,11 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
           onChange={setPage}
         />
       </section>
+      <Modal title="Complete Selected Cases" open={completionOpen} okText="Complete Ready Cases" confirmLoading={completionBusy} okButtonProps={{ disabled: completionBusy || !claims.some((claim) => selectedIds.includes(claim.id) && claim.status === "settlement" && !completionMissing(claim).length) }} cancelButtonProps={{ disabled: completionBusy }} closable={!completionBusy} mask={{ closable: !completionBusy }} onCancel={() => !completionBusy && setCompletionOpen(false)} onOk={() => completeCases(claims.filter((claim) => selectedIds.includes(claim.id)))}>
+        <p>{claims.filter((claim) => selectedIds.includes(claim.id) && claim.status === "settlement" && !completionMissing(claim).length).length} ready to complete. Cases with missing details will remain pending.</p>
+        {claims.filter((claim) => selectedIds.includes(claim.id) && completionMissing(claim).length).map((claim) => <div key={claim.id}>{claim.serial}: Missing {completionMissing(claim).join(", ")}</div>)}
+        {completionResult && <Alert showIcon type={completionResult.errors.length ? "warning" : "success"} message={`${completionResult.completed} completed`} description={completionResult.errors.map((error) => <div key={error}>{error}</div>)} />}
+      </Modal>
       {selectedClaim && (
         <CasePreview
           claim={selectedClaim}
