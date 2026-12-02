@@ -1316,7 +1316,7 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
           <span>{selectedIds.length} selected</span>
           <AppButton className="primary" disabled={completionBusy || !selectedIds.length} onClick={() => { setCompletionResult(null); setCompletionOpen(true); }}>Complete Selected</AppButton>
         </div>}
-        {settlementView && completionResult && !completionOpen && <Alert type={completionResult.errors.length ? "warning" : "success"} showIcon message={`${completionResult.completed} completed`} description={completionResult.errors.map((error) => <div key={error}>{error}</div>)} />}
+        {settlementView && completionResult?.errors.length > 0 && !completionOpen && <Alert type={completionResult.errors.length ? "warning" : "success"} showIcon message={`${completionResult.completed} completed`} description={completionResult.errors.map((error) => <div key={error}>{error}</div>)} />}
         <div className="claim-list">
           {visible.map((c) => (
               <article className="claim-card" key={c.id}>
