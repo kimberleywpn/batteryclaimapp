@@ -1019,6 +1019,7 @@ const fileAsAdminAttachment = async (file) => {
   return { ...encoded, size: uploadFile.size };
 };
 export function WarehouseData({ claim, onClose, onSaved }) {
+  const maxPhotosPerGroup = 3;
   const initialValues = Object.fromEntries(
     warehouseFieldNames.map((name) => [name, claim.warehouse?.[name] || ""]),
   );
@@ -1051,6 +1052,10 @@ export function WarehouseData({ claim, onClose, onSaved }) {
     const files = [...fileList].filter((file) =>
       file.type.startsWith("image/"),
     );
+    if (photos[kind].length + files.length > maxPhotosPerGroup) {
+      setError(`Add up to ${maxPhotosPerGroup} photos for each section.`);
+      return;
+    }
     try {
       const compressed = await Promise.all(files.map(compressImageFile));
       const valid = compressed.filter(
@@ -1061,7 +1066,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
       const added = await Promise.all(valid.map(fileAsPhoto));
       setPhotos((current) => ({
         ...current,
-        [kind]: [...current[kind], ...added].slice(0, 8),
+        [kind]: [...current[kind], ...added].slice(0, maxPhotosPerGroup),
       }));
     } catch (err) {
       setError(err.message);
@@ -1116,6 +1121,10 @@ export function WarehouseData({ claim, onClose, onSaved }) {
   }
   function applyOcrResult() {
     if (!ocrReview) return;
+    if (photos.test.length >= maxPhotosPerGroup) {
+      setError(`Test Result Photos are limited to ${maxPhotosPerGroup}. Remove one before applying the scan.`);
+      return;
+    }
     formApi.setFieldsValue(
       ocrTest === "first"
         ? {
@@ -1133,7 +1142,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
     );
     setPhotos((current) => ({
       ...current,
-      test: [...current.test, ocrReview.photo].slice(0, 8),
+      test: [...current.test, ocrReview.photo].slice(0, maxPhotosPerGroup),
     }));
     setOcrReview(null);
     message.success("Test Sheet Applied");
@@ -1191,9 +1200,9 @@ export function WarehouseData({ claim, onClose, onSaved }) {
         <div className="upload-heading attachment-heading">
           <div>
             <strong>{title}</strong>
-            <span>Up To 8 Photos, 10 MB Each</span>
+            <span>Up To 3 Photos, 10 MB Each</span>
           </div>
-          <span>{fileList.length} / 8</span>
+          <span>{fileList.length > maxPhotosPerGroup ? `${fileList.length} existing` : `${fileList.length} / ${maxPhotosPerGroup}`}</span>
         </div>
         <AntUpload
           className="claim-photo-upload"
@@ -1214,7 +1223,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
             return false;
           }}
         >
-          {fileList.length >= 8 ? null : (
+          {fileList.length >= maxPhotosPerGroup ? null : (
             <AppButton
               className="ant-upload-trigger"
               type="button"
@@ -1315,7 +1324,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
                   className="secondary"
                   onClick={() => ocrInput.current?.click()}
                   loading={ocrBusy}
-                  disabled={busy || ocrBusy || photos.test.length >= 8}
+                  disabled={busy || ocrBusy || photos.test.length >= maxPhotosPerGroup}
                 >
                   {!ocrBusy && <Camera size={17} />}
                   Scan Test Sheet
@@ -1361,15 +1370,17 @@ export function WarehouseData({ claim, onClose, onSaved }) {
               })}
               {input("Result", "loadTestResult")}
             </fieldset>
-            {photoGroup("Battery Photos", "battery")}
-            {photoGroup("Test Result Photos", "test")}
+            <div className="warehouse-photo-groups">
+              {photoGroup("Battery Photos", "battery")}
+              {photoGroup("Test Result Photos", "test")}
+            </div>
           </div>
           {error && (
             <Alert
               className="app-alert"
               type="error"
               showIcon
-              message={error}
+              title={error}
             />
           )}
           <div className="dialog-actions">
