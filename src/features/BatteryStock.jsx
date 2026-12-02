@@ -159,7 +159,7 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
   const [dialog, setDialog] = useState(null), [detailId, setDetailId] = useState(null);
   const [reportOpen, setReportOpen] = useState(false);
   const latestRequest = useRef(0);
-  const permitted = ["owner", "admin", "warehouse_preview"].includes(session.role);
+  const permitted = ["master", "owner", "admin", "warehouse_preview"].includes(session.role);
   const refresh = useCallback(async signal => {
     const request = ++latestRequest.current;
     try {
@@ -241,7 +241,7 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
       </section>
       {reportOpen && <StockReportPanel items={items} movements={movements} session={session} error={error} initialFilters={{ view, query, brand, startDate: range?.[0]?.format("YYYY-MM-DD"), endDate: range?.[1]?.format("YYYY-MM-DD") }} onClose={() => setReportOpen(false)} />}
       {dialog && <StockForm key={`${dialog.mode}:${dialog.item?.id || "new"}`} {...dialog} onClose={() => setDialog(null)} onSaved={() => refresh()} />}
-      {detailId && <StockDetail itemId={detailId} onClose={() => setDetailId(null)} onEdit={edit} claims={claims} onOpenClaim={onOpenClaim} canCorrect={["owner", "admin"].includes(session.role)} />}
+      {detailId && <StockDetail itemId={detailId} onClose={() => setDetailId(null)} onEdit={edit} claims={claims} onOpenClaim={onOpenClaim} canCorrect={["master", "owner", "admin"].includes(session.role)} />}
     </div>
   );
 }
