@@ -26,7 +26,7 @@ export default function NotifySalesperson({ claims, session }) {
   const storageKey = `celltrack_sales_reminders_v1:${session.id || session.username}`;
   const [preferences, setPreferences] = useState(() => readPreferences(storageKey));
   const groups = useMemo(() => pendingBySalesperson(claims), [claims]);
-  if (!["owner", "admin"].includes(session.role)) return null;
+  if (!["master", "owner", "admin"].includes(session.role)) return null;
 
   function rememberPrepared(key) {
     const next = { ...preferences, [key]: { preparedAt: new Date().toISOString() } };
