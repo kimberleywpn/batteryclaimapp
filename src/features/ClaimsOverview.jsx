@@ -32,15 +32,13 @@ export default function ClaimsOverview({ claims, onDrill, selectedFilter }) {
     const count = stage ? stage.count : row.total;
     return count ? <Button type="link" className={selected(row.month, statuses) ? "is-selected" : ""} aria-pressed={selected(row.month, statuses)} aria-label={`${row.label}: ${label}, ${count} cases`} onClick={() => drill(row.month, statuses,`${row.label} · ${label}`)}>{count.toLocaleString()}</Button> : <span className="pending-zero">—</span>;
   };
-  return <section className="claims-overview surface" aria-label="Pending claims overview">
-    <div className="pending-overview-head"><strong>Pending by Report Month</strong><div className="pending-totals">
-      <button onClick={() => onDrill({statuses:null,label:"All Pending"})}><b>{open.length.toLocaleString()}</b> Pending</button><span aria-hidden="true">·</span>
-      <button onClick={() => onDrill({statuses:null,beforeMonth:currentMonth,label:"Pending from Previous Months"})}><b>{previous.toLocaleString()}</b> From Previous Months</button>
-    </div></div>
+  return <details className="claims-overview surface" aria-label="Pending claims overview">
+    <summary className="pending-overview-head"><strong>Pending by Report Month</strong><span className="pending-head-total"><b>{open.length.toLocaleString()}</b> pending</span></summary>
+    <div className="pending-totals"><button onClick={() => onDrill({statuses:null,label:"All Pending"})}>All pending: <b>{open.length.toLocaleString()}</b></button><span aria-hidden="true">·</span><button onClick={() => onDrill({statuses:null,beforeMonth:currentMonth,label:"Pending from Previous Months"})}>From previous months: <b>{previous.toLocaleString()}</b></button></div>
     <div className="claims-monthly-scroll"><table><thead><tr><th scope="col">Month</th>{stages.map((stage)=><th scope="col" key={stage.label}>{stage.label}</th>)}<th scope="col">Total</th></tr></thead><tbody>
       {monthRows.map((row)=><tr key={row.month}><th scope="row">{row.label}</th>{row.stages.map((stage)=><td key={stage.label}>{countButton(row,stage)}</td>)}<td className="pending-total">{countButton(row)}</td></tr>)}
     </tbody></table></div>
     <div className="pending-mobile-months">{monthRows.map((row)=><details key={row.month}><summary><span>{row.label}</span><strong>{row.total} pending</strong></summary><div className="pending-mobile-stages">{row.stages.filter((stage)=>stage.count).map((stage)=><div key={stage.label}><span>{stage.label}</span>{countButton(row,stage)}</div>)}<div><strong>All pending</strong>{countButton(row)}</div></div></details>)}</div>
     {!months.length && <p className="pending-empty">No pending cases.</p>}
-  </section>;
+  </details>;
 }
