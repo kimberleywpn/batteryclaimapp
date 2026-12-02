@@ -50,6 +50,7 @@ import { AdminProcess, ApprovalForm, ClaimForm, WarehouseData } from "./features
 import MobileCodeScanner from "./components/MobileCodeScanner";
 import NotifySalesperson from "./features/NotifySalesperson";
 import BulkApprovalDialog from "./features/BulkApprovalDialog";
+import ClaimsOverview, { matchesOverview } from "./features/ClaimsOverview";
 import { RemarksContent } from "./components/RemarkLinks";
 import { attachmentLinkRows } from "./utils/remarkLinks";
 import { additionalMetrics, formatDisplayDate, shown, stageLabel, titleCase } from "./utils/claimFormatting";
@@ -1052,6 +1053,7 @@ function progressFilters(view) {
 
 function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
   const [query, setQuery] = useState("");
+  const [overviewFilter, setOverviewFilter] = useState(null);
   const [view, setView] = useState("all");
   const [subfilter, setSubfilter] = useState("all");
   const [dateSort, setDateSort] = useState("desc");
@@ -1099,12 +1101,13 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
     return claims.filter(
       (c) =>
         (!statuses || statuses.includes(c.status)) &&
+        (!overviewFilter || matchesOverview(c, overviewFilter)) &&
         (!needle ||
           `${c.serial} ${c.customer} ${c.dealerName} ${c.branchName} ${c.area} ${c.salesperson} ${c.model}`
             .toLowerCase()
             .includes(needle)),
     );
-  }, [claims, query, view]);
+  }, [claims, query, view, overviewFilter]);
   const subfilters = progressFilters(view);
   const activeSubfilter =
     subfilters.find((item) => item.id === subfilter) || subfilters[0];
@@ -1132,7 +1135,7 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
   useEffect(() => setSubfilter("all"), [view]);
   useEffect(() => setPage(1), [subfilter]);
   useEffect(() => setPage(1), [dateSort]);
-  useEffect(() => setSelectedIds([]), [view, subfilter, query]);
+  useEffect(() => setSelectedIds([]), [view, subfilter, query, overviewFilter]);
   async function completeCases(items) {
     setCompletionBusy(true);
     setCompletionResult(null);
@@ -1186,12 +1189,6 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
       setBulkBusy(false);
     }
   }
-  const metric = (icon, value, label, tone) => (
-    <article>
-      <span className={`metric-icon ${tone}`}>{icon}</span>
-      <Statistic title={label} value={value} groupSeparator="," />
-    </article>
-  );
   return (
     <>
       <div className="top-actions">
@@ -1212,28 +1209,13 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
           </AppButton>
         )}
       </div>
-      <section className="metrics">
-        {metric(
-          <PackageOpen size={20} />,
-          claims.filter((claim) => !["complete", "cancelled"].includes(claim.status)).length,
-          "Active Claims",
-          "amber",
-        )}
-        {metric(<Truck size={20} />, counts.reported, "In Collection", "blue")}
-        {metric(
-          <BatteryCharging size={20} />,
-          counts.arrived,
-          "Warehouse Inspecting",
-          "violet",
-        )}
-        {metric(<Check size={20} />, counts.complete, "Completed", "green")}
-      </section>
+      <ClaimsOverview claims={claims} selectedFilter={overviewFilter} onDrill={(filter) => { setView("all"); setSubfilter("all"); setQuery(""); setPage(1); setOverviewFilter(filter); }} />
       <section className="surface workspace">
         <div className="list-toolbar">
           <StatusTabs
             label="Claim Progress"
             activeKey={view}
-            onChange={setView}
+            onChange={(next) => { setView(next); setOverviewFilter(null); }}
             items={claimViews.map((item) => ({
               ...item,
               count: counts[item.id],
@@ -1317,6 +1299,7 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
           <AppButton className="primary" disabled={completionBusy || !selectedIds.length} onClick={() => { setCompletionResult(null); setCompletionOpen(true); }}>Complete Selected</AppButton>
         </div>}
         {settlementView && completionResult?.errors.length > 0 && !completionOpen && <Alert type={completionResult.errors.length ? "warning" : "success"} showIcon message={`${completionResult.completed} completed`} description={completionResult.errors.map((error) => <div key={error}>{error}</div>)} />}
+        {overviewFilter && <div className="overview-filter-bar"><strong>Showing: {overviewFilter.label}</strong><span>{filtered.length.toLocaleString()} cases</span><AppButton onClick={() => { setOverviewFilter(null); setPage(1); }}>Clear Filter</AppButton></div>}
         <div className="claim-list">
           {visible.map((c) => (
               <article className="claim-card" key={c.id}>
