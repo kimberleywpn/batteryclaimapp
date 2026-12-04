@@ -110,7 +110,7 @@ function StockDetail({ itemId, onClose, onEdit, claims, onOpenClaim, canCorrect 
           ...(item.out ? [["Stock-Out Date", showDate(item.out.date)], ["Recipient", item.out.recipient], ["Reference", item.out.reference], ["Selling Price (MYR)", item.out.price], ["Stock-Out Remarks", item.out.remarks]] : []),
         ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{shown(value)}</dd></div>)}</dl>
         <section className="stock-source"><h3>Source</h3>
-          {item.sourceClaim ? <><p>{item.sourceClaim.caseNumber || item.sourceClaim.id} | {showDate(item.sourceClaim.reportDate)} | {shown(item.sourceClaim.result)}</p><AppButton className="secondary" disabled={!source} onClick={() => { onClose(); onOpenClaim(source); }}><Eye size={16} />View Source Claim</AppButton></> : <p>Manual Stock In</p>}
+          {item.sourceClaim ? <div className="stock-source-line"><p>{item.sourceClaim.caseNumber || item.sourceClaim.id} | {showDate(item.sourceClaim.reportDate)} | {shown(item.sourceClaim.result)}</p><AppButton className="secondary" disabled={!source} onClick={() => { onClose(); onOpenClaim(source); }}><Eye size={16} />View Source Claim</AppButton></div> : <p>Manual Stock In</p>}
         </section>
         <section className="stock-history"><h3>Movement History</h3><ol>
           {detail.movements.map(event => <li key={event.id}>
