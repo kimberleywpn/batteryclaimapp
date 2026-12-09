@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Empty, Input, Modal, Select, Spin, Tabs, Tag, message } from "antd";
-import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, Eye, FileText, Pencil, RotateCcw, Save, Search, X } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpDown, ArrowUpFromLine, ChevronRight, Eye, FileText, Pencil, RotateCcw, Save, Search, X } from "lucide-react";
 import dayjs from "dayjs";
 import { api } from "../api";
 import { AppButton, AppDatePicker, AppFieldInput, AppPagination, RangePicker } from "../components/AppControls";
@@ -15,6 +15,7 @@ const labelState = item => item.state === "out" ? kinds[item.out?.type] || "Out"
 const stateColor = item => item.state === "available" ? "green" : "default";
 const shown = value => value === "" || value == null ? "-" : String(value);
 const reading = (value, unit) => value === "" || value == null ? "-" : `${value} ${unit}`;
+const stockCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 function StockForm({ mode, item, onClose, onSaved }) {
   const [values, setValues] = useState(() => ({
@@ -153,6 +154,7 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
   const [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [view, setView] = useState("in"), [query, setQuery] = useState("");
   const [brand, setBrand] = useState();
+  const [sort, setSort] = useState(null);
   const [expandedSkus, setExpandedSkus] = useState(() => new Set());
   const [detailPages, setDetailPages] = useState({});
   const [range, setRange] = useState(null), [page, setPage] = useState(1);
@@ -187,10 +189,20 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
   const filtered = useMemo(() => filterStockRecords({ items, movements, view, query, brand, startDate: range?.[0]?.format("YYYY-MM-DD"), endDate: range?.[1]?.format("YYYY-MM-DD") }), [items, movements, query, brand, range, view]);
   useEffect(() => { setPage(1); setDetailPages({}); }, [query, brand, range, view]);
   const groups = useMemo(() => view === "movements" ? [] : groupStockByModel(filtered), [filtered, view]);
-  const rows = view === "movements" ? filtered : groups;
+  const sortedGroups = useMemo(() => {
+    if (!sort) return groups;
+    const value = group => sort.key === "quantity" ? group.items.length : sort.key === "description" ? group.description || group.model || "" : group[sort.key] || "";
+    return [...groups].sort((a, b) => {
+      const comparison = sort.key === "quantity" ? value(a) - value(b) : stockCollator.compare(value(a), value(b));
+      return (comparison || stockCollator.compare(a.key, b.key)) * (sort.direction === "asc" ? 1 : -1);
+    });
+  }, [groups, sort]);
+  const rows = view === "movements" ? filtered : sortedGroups;
   const pageCount = Math.max(1, Math.ceil(rows.length / 15));
   useEffect(() => setPage(current => Math.min(current, pageCount)), [pageCount]);
   const visible = rows.slice((page - 1) * 15, page * 15);
+  const toggleSort = key => { setSort(current => ({ key, direction: current?.key === key && current.direction === "asc" ? "desc" : "asc" })); setPage(1); };
+  const sortHeader = (label, key) => <th aria-sort={sort?.key === key ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}><button type="button" className="stock-sort-button" onClick={() => toggleSort(key)}>{label}{sort?.key === key ? (sort.direction === "asc" ? <ArrowUp size={14} /> : <ArrowDown size={14} />) : <ArrowUpDown size={14} />}</button></th>;
   const toggleSku = key => setExpandedSkus(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next; });
   const edit = (mode, item) => { setDetailId(null); setDialog({ mode, item }); };
   const actions = item => <div className="stock-row-actions">
@@ -221,8 +233,11 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
             <AppButton type="text" aria-label={`View movement for ${event.serial}`} onClick={() => setDetailId(event.itemId)}><Eye size={17} /></AppButton>
           </article>)}</div>
         ) : <section className="stock-catalog" aria-label="Stock By Battery Model">
+            <div className="stock-mobile-sort"><Select aria-label="Sort Battery Stock" placeholder="Sort stock" value={sort ? `${sort.key}:${sort.direction}` : undefined} onChange={value => { const [key, direction] = value.split(":"); setSort({ key, direction }); setPage(1); }} options={[
+              ["model", "Battery Model"], ["brand", "Brand"], ["description", "Description"], ["quantity", view === "out" ? "Out Qty" : view === "cancelled" ? "Cancelled" : "Available"],
+            ].flatMap(([key, label]) => [{ value: `${key}:asc`, label: `${label} ${key === "quantity" ? "Low–High" : "A–Z"}` }, { value: `${key}:desc`, label: `${label} ${key === "quantity" ? "High–Low" : "Z–A"}` }])} /></div>
             <div className="stock-catalog-list"><table className="stock-catalog-table" aria-label="Battery Model Stock List">
-              <thead><tr><th>Battery Model</th><th>Brand</th><th>Description</th><th>{view === "out" ? "Out Qty" : view === "cancelled" ? "Cancelled" : "Available"}</th></tr></thead>
+              <thead><tr>{sortHeader("Battery Model", "model")}{sortHeader("Brand", "brand")}{sortHeader("Description", "description")}{sortHeader(view === "out" ? "Out Qty" : view === "cancelled" ? "Cancelled" : "Available", "quantity")}</tr></thead>
               <tbody>{visible.map(group => <Fragment key={group.key}><tr className="stock-sku-row" tabIndex={0}
                 aria-expanded={expandedSkus.has(group.key)} aria-controls={`stock-sku-details-${encodeURIComponent(group.key)}`}
                 aria-label={`Stock For ${group.model || "Model Not Recorded"}${group.brand ? `, ${group.brand}` : ""}`}
@@ -235,7 +250,7 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
               {expandedSkus.has(group.key) && <tr className="stock-expanded-row" id={`stock-sku-details-${encodeURIComponent(group.key)}`}><td colSpan={4}><ModelStockDetails group={group} actions={actions} page={detailPages[group.key] || 1} onPageChange={nextPage => setDetailPages(current => ({ ...current, [group.key]: nextPage }))} /></td></tr>}
               </Fragment>)}</tbody>
             </table></div>
-            <AppPagination page={page} total={groups.length} pageSize={15} onChange={setPage} />
+            <AppPagination page={page} total={sortedGroups.length} pageSize={15} onChange={setPage} />
           </section>}
         {view === "movements" && <AppPagination page={page} total={rows.length} pageSize={15} onChange={setPage} />}
       </section>
