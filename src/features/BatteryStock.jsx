@@ -4,7 +4,7 @@ import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpDown, ArrowUpFromLine, Chev
 import dayjs from "dayjs";
 import { api } from "../api";
 import { AppButton, AppDatePicker, AppFieldInput, AppPagination, RangePicker } from "../components/AppControls";
-import { groupStockByModel, isStockOnHand, stockMetadata } from "../utils/stockGrouping";
+import { groupStockByModel, isStockOnHand, stockMetadata, stockTypeLabel, stockTypeOptions } from "../utils/stockGrouping";
 import { filterStockRecords } from "../utils/stockReport";
 import StockReportPanel from "./StockReportPanel";
 import "./BatteryStock.css";
@@ -19,7 +19,7 @@ const stockCollator = new Intl.Collator(undefined, { numeric: true, sensitivity:
 
 function StockForm({ mode, item, onClose, onSaved }) {
   const [values, setValues] = useState(() => ({
-    serial: item?.serial || "", model: item?.model || "", brand: item?.brand || "", sku: item?.sku || "", description: item?.description || "",
+    serial: item?.serial || "", model: item?.model || "", stockType: item?.stockType || "", brand: item?.brand || "", sku: item?.sku || "", description: item?.description || "",
     usedMonths: item?.usedMonths ?? "", dealerName: item?.dealerName || "", branchName: item?.branchName || "",
     receivedDate: dayjs().format("YYYY-MM-DD"), date: dayjs().format("YYYY-MM-DD"),
     ocv: item?.ocv || "", cca: item?.cca || "", testResult: item?.testResult || "", notes: item?.notes || "",
@@ -41,6 +41,7 @@ function StockForm({ mode, item, onClose, onSaved }) {
   const notes = (label, name) => <label className="stock-field stock-wide"><span>{label}</span><Input.TextArea aria-label={label} disabled={busy} value={values[name]} maxLength={2000} rows={3} onChange={event => change(name, event.target.value)} /></label>;
   async function submit(event) {
     event.preventDefault();
+    if (["in", "update"].includes(mode) && !values.stockType) { setError("Choose Test Battery or Serviced Battery."); return; }
     setBusy(true); setError("");
     try {
       const result = await api(mode === "in" ? "/api/battery-stock" : `/api/battery-stock/${item.id}`, {
@@ -58,9 +59,9 @@ function StockForm({ mode, item, onClose, onSaved }) {
       {mode === "cancel" && <Alert type="warning" showIcon title="Remove This Battery From Active Stock?" description="The stock record and movement history will be kept. The source claim will remain unchanged. This cancellation cannot be undone." />}
       <form onSubmit={submit}>
         <fieldset className="stock-form-fields" disabled={busy}>
-          {mode === "in" && <>{field("Serial Number", "serial", "text", true)}{field("Battery Model", "model", "text", true)}{field("Stock-In Date", "receivedDate", "date", true)}</>}
+          {mode === "in" && <>{field("Serial Number", "serial", "text", true)}{field("Battery Model", "model", "text", true)}{select("Stock Type", "stockType", stockTypeOptions)}{field("Stock-In Date", "receivedDate", "date", true)}</>}
           {["in", "update"].includes(mode) && <>
-            {field("Brand", "brand")}{field("Description", "description")}{field("Used Months", "usedMonths", "number")}{field("Dealer", "dealerName")}{field("Branch Code", "branchName")}
+            {mode === "update" && select("Stock Type", "stockType", stockTypeOptions)}{field("Brand", "brand")}{field("Description", "description")}{field("Used Months", "usedMonths", "number")}{field("Dealer", "dealerName")}{field("Branch Code", "branchName")}
           </>}
           {mode === "in" && notes("Remarks", "notes")}
           {mode === "update" && <>
@@ -100,14 +101,14 @@ function StockDetail({ itemId, onClose, onEdit, claims, onOpenClaim, canCorrect 
       {error && <Alert type="error" showIcon title={error} />}
       {!detail && !error && <div className="loading-block"><Spin /></div>}
       {item && <>
-        <div className="stock-detail-actions"><Tag color={stateColor(item)}>{labelState(item)}</Tag>
+        <div className="stock-detail-actions"><Tag color={stateColor(item)}>{labelState(item)}</Tag><Tag color={item.stockType === "serviced" ? "blue" : "default"}>{stockTypeLabel(item)}</Tag>
           {isStockOnHand(item) && <AppButton className="secondary" onClick={() => onEdit("update", item)}><Pencil size={16} />Edit Details</AppButton>}
           {isStockOnHand(item) && canCorrect && <AppButton danger onClick={() => onEdit("cancel", item)}><X size={16} />Cancel Stock In</AppButton>}
           {item.state === "out" && canCorrect && <AppButton className="secondary" onClick={() => onEdit("reverse", item)}><RotateCcw size={16} />Correct Stock Out</AppButton>}
         </div>
         {item.cancellation && <Alert type="info" showIcon title={`Stock In Cancelled | ${showDate(item.cancellation.date)}`} description={item.cancellation.reason} />}
         <dl className="stock-details">{[
-          ["Battery Model", item.model], ["Brand", item.brand], ["Description", item.description], ["Used Months", item.usedMonths], ["Dealer", item.dealerName], ["Branch Code", item.branchName], ["Stock-In Date", showDate(item.receivedDate)], ["Last Test Update", showDate(item.checkedDate)], ["Quantity", 1], ["OCV (V)", item.ocv], ["CCA (A)", item.cca], ["Test Result", item.testResult], ["Remarks", item.notes],
+          ["Battery Model", item.model], ["Stock Type", stockTypeLabel(item)], ["Brand", item.brand], ["Description", item.description], ["Used Months", item.usedMonths], ["Dealer", item.dealerName], ["Branch Code", item.branchName], ["Stock-In Date", showDate(item.receivedDate)], ["Last Test Update", showDate(item.checkedDate)], ["Quantity", 1], ["OCV (V)", item.ocv], ["CCA (A)", item.cca], ["Test Result", item.testResult], ["Remarks", item.notes],
           ...(item.out ? [["Stock-Out Date", showDate(item.out.date)], ["Recipient", item.out.recipient], ["Reference", item.out.reference], ["Selling Price (MYR)", item.out.price], ["Stock-Out Remarks", item.out.remarks]] : []),
         ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{shown(value)}</dd></div>)}</dl>
         <section className="stock-source"><h3>Source</h3>
@@ -121,7 +122,7 @@ function StockDetail({ itemId, onClose, onEdit, claims, onOpenClaim, canCorrect 
             {event.details.reference && <p>Reference: {event.details.reference}</p>}
             {event.details.price && <p>MYR {event.details.price}</p>}
             {(event.details.reason || event.details.remarks) && <p>{event.details.reason || event.details.remarks}</p>}
-            {event.changes.filter(change => ["sku", "brand", "description", "usedMonths", "dealerName", "branchName", "ocv", "cca", "testResult", "notes"].includes(change.field)).map(change => <p key={change.field}>{({ sku: "Item Code", brand: "Brand", description: "Description", usedMonths: "Used Months", dealerName: "Dealer", branchName: "Branch Code", ocv: "OCV", cca: "CCA", testResult: "Test Result", notes: "Remarks" })[change.field]}: {shown(change.before)} to {shown(change.after)}</p>)}
+            {event.changes.filter(change => ["stockType", "sku", "brand", "description", "usedMonths", "dealerName", "branchName", "ocv", "cca", "testResult", "notes"].includes(change.field)).map(change => <p key={change.field}>{({ stockType: "Stock Type", sku: "Item Code", brand: "Brand", description: "Description", usedMonths: "Used Months", dealerName: "Dealer", branchName: "Branch Code", ocv: "OCV", cca: "CCA", testResult: "Test Result", notes: "Remarks" })[change.field]}: {change.field === "stockType" ? stockTypeLabel({ stockType: change.before }) : shown(change.before)} to {change.field === "stockType" ? stockTypeLabel({ stockType: change.after }) : shown(change.after)}</p>)}
           </li>)}
         </ol></section>
       </>}
@@ -136,7 +137,7 @@ function ModelStockDetails({ group, actions, page, onPageChange }) {
     <div className="stock-table-wrap"><table aria-label={`Batteries For ${group.model || "Model Not Recorded"}`}>
       <thead><tr><th>Previous Serial Number</th><th>Stock-In Date</th><th>Used Months</th><th>Latest Test</th><th>Actions</th></tr></thead>
       <tbody>{visibleItems.map(item => <tr key={item.id}>
-        <td className="stock-battery-identity" aria-label={`Previous Serial Number ${item.sourceClaim?.serial || item.serial}`}><strong>{item.sourceClaim?.serial || item.serial}</strong>{item.state !== "available" && <Tag color={stateColor(item)}>{labelState(item)}</Tag>}</td>
+        <td className="stock-battery-identity" aria-label={`Previous Serial Number ${item.sourceClaim?.serial || item.serial}`}><strong>{item.sourceClaim?.serial || item.serial}</strong><Tag color={item.stockType === "serviced" ? "blue" : "default"}>{stockTypeLabel(item)}</Tag>{item.state !== "available" && <Tag color={stateColor(item)}>{labelState(item)}</Tag>}</td>
         <td data-label="Stock-In Date">{showDate(item.receivedDate)}</td>
         <td data-label="Used Months">{shown(item.usedMonths)}</td>
         <td data-label="Latest Test"><div className="stock-test-reading"><span><small>OCV</small><strong>{reading(item.ocv, "V")}</strong></span><span><small>CCA</small><strong>{reading(item.cca, "A")}</strong></span></div></td>
@@ -153,7 +154,7 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
   const [rawItems, setItems] = useState([]), [movements, setMovements] = useState([]);
   const [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [view, setView] = useState("in"), [query, setQuery] = useState("");
-  const [brand, setBrand] = useState();
+  const [brand, setBrand] = useState(), [stockType, setStockType] = useState();
   const [sort, setSort] = useState(null);
   const [expandedSkus, setExpandedSkus] = useState(() => new Set());
   const [detailPages, setDetailPages] = useState({});
@@ -186,8 +187,8 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
     return rawItems.map(item => stockMetadata(item, claimsById));
   }, [rawItems, claims]);
   const onHand = items.filter(isStockOnHand);
-  const filtered = useMemo(() => filterStockRecords({ items, movements, view, query, brand, startDate: range?.[0]?.format("YYYY-MM-DD"), endDate: range?.[1]?.format("YYYY-MM-DD") }), [items, movements, query, brand, range, view]);
-  useEffect(() => { setPage(1); setDetailPages({}); }, [query, brand, range, view]);
+  const filtered = useMemo(() => filterStockRecords({ items, movements, view, query, brand, stockType, startDate: range?.[0]?.format("YYYY-MM-DD"), endDate: range?.[1]?.format("YYYY-MM-DD") }), [items, movements, query, brand, stockType, range, view]);
+  useEffect(() => { setPage(1); setDetailPages({}); }, [query, brand, stockType, range, view]);
   const groups = useMemo(() => view === "movements" ? [] : groupStockByModel(filtered), [filtered, view]);
   const sortedGroups = useMemo(() => {
     if (!sort) return groups;
@@ -223,12 +224,13 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
         <div className="stock-filters">
           <Input aria-label="Search Stock" prefix={<Search size={16} />} placeholder="Search Model, Serial Or Dealer" value={query} onChange={event => setQuery(event.target.value)} allowClear />
           <Select aria-label="Filter Brand" value={brand} onChange={setBrand} allowClear placeholder="Brand: All" options={[...new Set(items.map(item => item.brand).filter(Boolean))].sort().map(value => ({ value, label: value }))} />
+          <Select aria-label="Filter Stock Type" value={stockType} onChange={setStockType} allowClear placeholder="Stock Type: All" options={stockTypeOptions} />
           <RangePicker aria-label="Filter Stock Dates" value={range} onChange={setRange} format="DD-MM-YYYY" />
-          <AppButton type="text" title="Clear Filters" aria-label="Clear Filters" onClick={() => { setQuery(""); setBrand(undefined); setRange(null); }}><X size={17} /></AppButton>
+          <AppButton type="text" title="Clear Filters" aria-label="Clear Filters" onClick={() => { setQuery(""); setBrand(undefined); setStockType(undefined); setRange(null); }}><X size={17} /></AppButton>
         </div>
-        {loading ? <div className="loading-block"><Spin /></div> : !visible.length ? <Empty className="stock-empty" description={<div className="stock-empty-copy"><strong>{!items.length && !error ? "No Batteries In Stock Yet" : "No Matching Stock Records"}</strong><p>{!items.length && !error ? <>In Admin Process, select <strong>Keep Battery For Stock</strong> and complete the claim to add the battery here. You can also use <strong>Stock In</strong> to add a battery manually.</> : "Try changing the filters or selecting another stock tab."}</p></div>} /> : view === "movements" ? (
+        {loading ? <div className="loading-block"><Spin /></div> : !visible.length ? <Empty className="stock-empty" description={<div className="stock-empty-copy"><strong>{!items.length && !error ? "No Batteries In Stock Yet" : "No Matching Stock Records"}</strong><p>{!items.length && !error ? <>In Admin Process, select <strong>Keep Battery For Stock</strong>, choose its stock type, and save. You can also use <strong>Stock In</strong> to add a battery manually.</> : "Try changing the filters or selecting another stock tab."}</p></div>} /> : view === "movements" ? (
           <div className="stock-ledger">{visible.map(event => <article key={event.id}>
-            <div><strong>{event.serial}</strong><span>{event.model}</span></div><div><strong>{kinds[event.kind]}</strong><span>{showDate(event.date)} | {event.actor}</span></div>
+            <div><strong>{event.serial}</strong><span>{event.model} · {stockTypeLabel(event)}</span></div><div><strong>{kinds[event.kind]}</strong><span>{showDate(event.date)} | {event.actor}</span></div>
             <span>{event.details.recipient || event.details.reason || event.details.remarks || ""}</span>
             <AppButton type="text" aria-label={`View movement for ${event.serial}`} onClick={() => setDetailId(event.itemId)}><Eye size={17} /></AppButton>
           </article>)}</div>
@@ -254,7 +256,7 @@ export default function BatteryStock({ session, claims, onOpenClaim }) {
           </section>}
         {view === "movements" && <AppPagination page={page} total={rows.length} pageSize={15} onChange={setPage} />}
       </section>
-      {reportOpen && <StockReportPanel items={items} movements={movements} session={session} error={error} initialFilters={{ view, query, brand, startDate: range?.[0]?.format("YYYY-MM-DD"), endDate: range?.[1]?.format("YYYY-MM-DD") }} onClose={() => setReportOpen(false)} />}
+      {reportOpen && <StockReportPanel items={items} movements={movements} session={session} error={error} initialFilters={{ view, query, brand, stockType, startDate: range?.[0]?.format("YYYY-MM-DD"), endDate: range?.[1]?.format("YYYY-MM-DD") }} onClose={() => setReportOpen(false)} />}
       {dialog && <StockForm key={`${dialog.mode}:${dialog.item?.id || "new"}`} {...dialog} onClose={() => setDialog(null)} onSaved={() => refresh()} />}
       {detailId && <StockDetail itemId={detailId} onClose={() => setDetailId(null)} onEdit={edit} claims={claims} onOpenClaim={onOpenClaim} canCorrect={["master", "owner", "admin"].includes(session.role)} />}
     </div>

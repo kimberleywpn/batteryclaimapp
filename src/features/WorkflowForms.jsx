@@ -7,6 +7,7 @@ import { advanceFieldOnEnter, AppButton, AppDatePicker, AppFieldInput, SearchInp
 import { completedMonthsBetween, shown, titleCase } from "../utils/claimFormatting";
 import { AttachmentLinkEditor, RemarksContent } from "../components/RemarkLinks";
 import { attachmentLinkRows, attachmentLinksMaxLength, remarksMaxLength } from "../utils/remarkLinks";
+import { stockTypeLabel, stockTypeOptions } from "../utils/stockGrouping";
 
 const emptyIntake = {
   serial: "",
@@ -422,6 +423,7 @@ const adminResults = [
 const adminFieldNames = [
   "keepForStock",
   "stockReceivedDate",
+  "stockType",
   "result",
   "wanNo",
   "replaceItem",
@@ -469,7 +471,10 @@ export function AdminProcess({ claim, onClose, onSaved, readOnly = false }) {
         if (controller.signal.aborted) return;
         setLinkedStock(item);
         formApi.setFieldValue("keepForStock", item.state === "cancelled" ? "" : "yes");
-        if (item.state === "cancelled") formApi.setFieldValue("stockReceivedDate", "");
+        if (item.state === "cancelled") {
+          formApi.setFieldValue("stockReceivedDate", "");
+          formApi.setFieldValue("stockType", "");
+        }
       })
       .catch(err => { if (err.name !== "AbortError") setStockError(err.message); })
       .finally(() => { if (!controller.signal.aborted) setStockLoading(false); });
@@ -556,10 +561,12 @@ export function AdminProcess({ claim, onClose, onSaved, readOnly = false }) {
       if (isBlank(data.result)) missing.push("Result");
       if (isBlank(data.settleDate)) missing.push("Settle Date");
     }
+    if (data.keepForStock === "yes" && (!linkedStock || linkedStock.state === "cancelled") && !data.stockType) missing.push("Stock Type");
     if (missing.length) {
       const formErrors = [];
       if (missing.includes("Result")) formErrors.push({ name: "result", errors: ["Select A Result."] });
       if (missing.includes("Settle Date")) formErrors.push({ name: "settleDate", errors: ["Enter Settle Date."] });
+      if (missing.includes("Stock Type")) formErrors.push({ name: "stockType", errors: ["Choose Test Battery or Serviced Battery."] });
       if (formErrors.length) formApi.setFields(formErrors);
       setError(`${action === "submit" ? "Cannot Send For Approval" : "Cannot Complete Claim"}. Complete: ${missing.join("; ")}.`);
       return;
@@ -740,7 +747,7 @@ export function AdminProcess({ claim, onClose, onSaved, readOnly = false }) {
         <fieldset className="admin-section">
           <legend>Battery Stock</legend>
           {stockLoading ? <Spin size="small" /> : stockError ? <Alert type="error" showIcon title={stockError} /> : linkedStock && linkedStock.state !== "cancelled" ? (
-            <Checkbox checked disabled>Keep Battery For Stock</Checkbox>
+            <><Checkbox checked disabled>Keep Battery For Stock</Checkbox><span className="stock-linked-type">{stockTypeLabel(linkedStock)}</span></>
           ) : (
             <>
               <Form.Item name="keepForStock" getValueProps={(value) => ({ checked: value === "yes" })} getValueFromEvent={(event) => event.target.checked ? "yes" : ""}>
@@ -748,8 +755,11 @@ export function AdminProcess({ claim, onClose, onSaved, readOnly = false }) {
               </Form.Item>
               {keepForStock && (
                 <div className="admin-fields">
+                  <Form.Item label="Stock Type" name="stockType">
+                    <Select placeholder="Select Stock Type" options={stockTypeOptions} />
+                  </Form.Item>
                   <Form.Item label="Stock-In Date" name="stockReceivedDate">
-                    <AppDatePicker placeholder="Claim Completion Date" />
+                    <AppDatePicker placeholder="Today if left blank" />
                   </Form.Item>
                 </div>
               )}

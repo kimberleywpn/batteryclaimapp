@@ -16,6 +16,13 @@
   line-height: 1.2;
 }
 
+.stock-linked-type {
+  display: inline-block;
+  margin-inline-start: 10px;
+  color: #59717a;
+  font-size: .82rem;
+}
+
 .preview-head h2 i,
 .panel-heading h2 i {
   width: 6px;

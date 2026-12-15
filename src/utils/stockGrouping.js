@@ -1,6 +1,9 @@
 import { brandName } from "./claimFormatting.js";
 
 export const isStockOnHand = item => item.state === "available";
+export const stockTypeOptions = [{ value: "test", label: "Test Battery" }, { value: "serviced", label: "Serviced Battery" }];
+export const stockTypeOf = item => item?.stockType || "test";
+export const stockTypeLabel = item => stockTypeOf(item) === "serviced" ? "Serviced Battery" : "Test Battery";
 
 export function stockBrand(value) {
   const text = String(value || "").trim();
@@ -12,6 +15,7 @@ export function stockMetadata(item, claimsById = new Map()) {
   const claim = claimsById.get(source.id) || {};
   return {
     ...item,
+    stockType: stockTypeOf(item),
     sku: item.sku ?? source.itemCode ?? claim.itemCode ?? "",
     description: item.description ?? source.itemDescription ?? claim.itemDescription ?? "",
     brand: stockBrand(item.brand || claim.itemGroup),

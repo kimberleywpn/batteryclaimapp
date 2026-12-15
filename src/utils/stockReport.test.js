@@ -18,6 +18,10 @@ test("stock and report filters share inclusive date bounds and the selected move
   assert.deepEqual(filterStockRecords({ ...base, view: "movements", startDate: "2026-10-28", endDate: "2026-10-28" }), [movement]);
   assert.deepEqual(filterStockRecords({ ...base, view: "movements", startDate: "2026-10-29" }), []);
   assert.deepEqual(filterStockRecords({ ...base, view: "in", brand: "Other" }), []);
+  const serviced = { ...battery, id: "serviced", stockType: "serviced" };
+  assert.deepEqual(filterStockRecords({ items: [battery, serviced], movements: [], view: "in", stockType: "test" }), [battery]);
+  assert.deepEqual(filterStockRecords({ items: [battery, serviced], movements: [], view: "in", stockType: "serviced" }), [serviced]);
+  assert.deepEqual(filterStockRecords({ items: [battery], movements: [{ ...movement, stockType: "serviced" }], view: "movements", stockType: "serviced" }).length, 1);
 });
 
 test("stock export includes every supplied battery and reconciles model quantities", () => {
@@ -29,6 +33,8 @@ test("stock export includes every supplied battery and reconciles model quantiti
   const summary = new Map(sheets[0].rows);
   assert.equal(summary.get("Batteries"), 25); assert.equal(summary.get("Brand / Model Groups"), 2);
   assert.equal(summary.get("Search"), "Q85L"); assert.equal(summary.get("Date Filter Uses"), "Stock-In Date");
+  assert.equal(sheets[2].rows[0][2], "Stock Type"); assert.equal(sheets[2].rows[1][2], "Test Battery");
+  assert.deepEqual(sheets[1].rows.slice(1).map(row => row.slice(4, 6)), [[24, 0], [1, 0]]);
 });
 
 test("xlsx roundtrip preserves dates, zeros, serial text and formula-like user text", async () => {
@@ -36,10 +42,11 @@ test("xlsx roundtrip preserves dates, zeros, serial text and formula-like user t
   const book = XLSX.read(data, { type: "array", cellNF: true });
   const sheet = book.Sheets.Batteries;
   assert.equal(sheet.A2.v, "00099"); assert.equal(sheet.A2.t, "s");
-  assert.equal(sheet.F2.z, "dd-mm-yyyy"); assert.equal(sheet.F2.w, "01-10-2026");
-  assert.equal(sheet.G2.v, 0); assert.equal(sheet.H2.v, 12.8); assert.equal(sheet.I2.v, 0);
-  assert.equal(sheet.L2.v, battery.dealerName); assert.equal(sheet.L2.t, "s"); assert.equal(sheet.L2.f, undefined);
-  assert.equal(sheet.M2.v, "0001"); assert.equal(sheet.K2.v, "");
+  assert.equal(sheet.C2.v, "Test Battery");
+  assert.equal(sheet.G2.z, "dd-mm-yyyy"); assert.equal(sheet.G2.w, "01-10-2026");
+  assert.equal(sheet.H2.v, 0); assert.equal(sheet.I2.v, 12.8); assert.equal(sheet.J2.v, 0);
+  assert.equal(sheet.M2.v, battery.dealerName); assert.equal(sheet.M2.t, "s"); assert.equal(sheet.M2.f, undefined);
+  assert.equal(sheet.N2.v, "0001"); assert.equal(sheet.L2.v, "");
   assert.ok(sheet["!autofilter"]); assert.equal(book.Sheets.Summary["!autofilter"], undefined);
   assert.ok(!XLSX.utils.sheet_to_json(sheet, { header: 1 })[0].some(label => /location|sku/i.test(label)));
 });
@@ -52,10 +59,10 @@ test("out, cancellation and movements retain purpose, references, reasons and ef
   assert.equal(row["Stock-Out Type"], "Sold"); assert.equal(row["Selling Price (MYR)"], 0); assert.equal(row.Reference, "0007");
   const cancelled = { ...battery, state: "cancelled", cancellation: { date: "2026-10-29", reason: "Mistake" } };
   const cancelSheet = stockReportSheets({ ...options, view: "cancelled", rows: [cancelled] })[2];
-  assert.equal(cancelSheet.rows[1][21], "Mistake");
+  assert.equal(cancelSheet.rows[1][22], "Mistake");
   const event = { id: "m1", itemId: battery.id, kind: "sold", serial: battery.serial, model: battery.model, actor: "Admin", date: "2026-10-28", recordedAt: "2026-10-28T12:00:00Z", details: out.out };
   const sheets = stockReportSheets({ ...options, view: "movements", rows: [event] });
   assert.deepEqual(sheets.map(sheet => sheet.name), ["Summary", "Movements"]);
   assert.equal(new Map(sheets[0].rows).get("Date Filter Uses"), "Movement Date");
-  assert.equal(sheets[1].rows[1][5], "AtlasBX"); assert.equal(sheets[1].rows[1][9], 0);
+  assert.equal(sheets[1].rows[1][5], "Test Battery"); assert.equal(sheets[1].rows[1][6], "AtlasBX"); assert.equal(sheets[1].rows[1][10], 0);
 });
