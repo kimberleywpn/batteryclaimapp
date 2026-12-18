@@ -23,6 +23,12 @@
 .sales-workspace .sales-card { padding-block: 12px; gap: 10px 20px; }
 .sales-card:has(.sales-review-facts) { grid-template-columns: 165px minmax(180px, 1fr) minmax(330px, 1.6fr); align-items: start; column-gap: 18px; }
 .sales-review-facts { grid-column: auto; display: grid; gap: 5px; padding: 0 0 0 16px; border-top: 0; border-left: 1px solid var(--line); }
+.sales-review-topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.sales-review-topline .sales-test-line { flex: 1; min-width: 0; }
+.sales-review-facts .sales-photo-quick { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 32px; padding: 3px 8px; color: var(--blue-dark); border-color: #b8d6e0; background: var(--blue-soft); font-size: .75rem; font-weight: 600; }
+.sales-review-facts .sales-photo-quick span { color: inherit; }
+.sales-review-facts .sales-photo-quick:hover { color: var(--blue-dark); border-color: var(--blue); background: #e1f0f5; }
+.sales-review-facts .sales-photo-quick:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .sales-test-line { display: grid; grid-template-columns: 95px max-content minmax(0, 1fr); gap: 2px 8px; align-items: baseline; }
 .sales-test-line > span:last-child { grid-column: auto; }
 .sales-test-line b, .sales-remarks b { font-weight: 500; color: var(--muted); }

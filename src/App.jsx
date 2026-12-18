@@ -840,7 +840,12 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
                 </div>}
                 {view === "pending" && (
                   <div className="sales-review-facts">
-                    <div className="sales-test-line"><b>Used months</b><span>{shown(c.batteryUsedMonths)}</span></div>
+                    <div className="sales-review-topline">
+                      <div className="sales-test-line"><b>Used months</b><span>{shown(c.batteryUsedMonths)}</span></div>
+                      <AppButton className="sales-photo-quick" onClick={() => setPhotoClaim(c)} aria-label={`View photos for ${c.serial}`} title="View Photos">
+                        <Images size={16} aria-hidden="true" /><span>Photos</span>
+                      </AppButton>
+                    </div>
                     <div className="sales-test-line"><b>Before charge</b><span>{shown(c.warehouse?.preOcv)} V · {shown(c.warehouse?.preCca)} CCA</span><span>{shown(c.warehouse?.preResult)}</span></div>
                     <div className="sales-test-line"><b>After charge</b><span>{shown(c.warehouse?.postOcv)} V · {shown(c.warehouse?.postCca)} CCA</span><span>{shown(c.warehouse?.postResult || c.warehouse?.result)}</span></div>
                     <div className="sales-proposed"><span>Result</span><strong>{shown(c.admin?.result)}</strong></div>
@@ -864,9 +869,9 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
                     ? "View Case"
                     : decided ? "View Decision" : "View Details"}
                 </AppButton>
-                <AppButton className="secondary" onClick={() => setPhotoClaim(c)} aria-label={`View photos for ${c.serial}`}>
-                  <Images size={16} /> Photos
-                </AppButton>
+                {view !== "pending" && <AppButton className="secondary" onClick={() => setPhotoClaim(c)} aria-label={`View photos for ${c.serial}`}>
+                  <Images size={16} aria-hidden="true" /> Photos
+                </AppButton>}
                 </div>
                 {requestId === c.id && <div className="sales-inline-review">
                   <label htmlFor={`review-${c.id}`}>Reason for admin review</label>
