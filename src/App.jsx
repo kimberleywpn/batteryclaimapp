@@ -29,6 +29,7 @@ import {
   Check,
   FileText,
   History,
+  Images,
   List,
   LogOut,
   PackageOpen,
@@ -50,6 +51,7 @@ import { AdminProcess, ApprovalForm, ClaimForm, WarehouseData } from "./features
 import MobileCodeScanner from "./components/MobileCodeScanner";
 import NotifySalesperson from "./features/NotifySalesperson";
 import BulkApprovalDialog from "./features/BulkApprovalDialog";
+import SalesPhotoPreview from "./features/SalesPhotoPreview";
 import ClaimsOverview, { matchesOverview } from "./features/ClaimsOverview";
 import { RemarksContent } from "./components/RemarkLinks";
 import { attachmentLinkRows } from "./utils/remarkLinks";
@@ -647,6 +649,7 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
   const [page, setPage] = useState(1);
   const [preview, setPreview] = useState(null);
   const [review, setReview] = useState(null);
+  const [photoClaim, setPhotoClaim] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [bulkClaims, setBulkClaims] = useState(null);
   const [approvingId, setApprovingId] = useState(null);
@@ -861,6 +864,9 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
                     ? "View Case"
                     : decided ? "View Decision" : "View Details"}
                 </AppButton>
+                <AppButton className="secondary" onClick={() => setPhotoClaim(c)} aria-label={`View photos for ${c.serial}`}>
+                  <Images size={16} /> Photos
+                </AppButton>
                 </div>
                 {requestId === c.id && <div className="sales-inline-review">
                   <label htmlFor={`review-${c.id}`}>Reason for admin review</label>
@@ -888,6 +894,9 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
       {preview && (
         <CasePreview claim={preview} onClose={() => setPreview(null)} />
       )}{" "}
+      {photoClaim && (
+        <SalesPhotoPreview claim={photoClaim} onClose={() => setPhotoClaim(null)} />
+      )}
       {review && (
         <ApprovalForm
           claim={review}
