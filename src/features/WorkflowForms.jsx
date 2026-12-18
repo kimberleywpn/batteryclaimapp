@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Cascader, Checkbox, Collapse, Form, Image, Input, message, Modal, notification, Select, Spin, Upload as AntUpload } from "antd";
 import { Camera, Paperclip, Plus, Save, Search as SearchIcon, X } from "lucide-react";
 import dayjs from "dayjs";
@@ -1045,8 +1045,14 @@ export function WarehouseData({ claim, onClose, onSaved }) {
   const [ocrBusy, setOcrBusy] = useState(false);
   const ocrInput = useRef(null);
   const photoPickerInputs = useRef({});
+  const headingRef = useRef(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  useLayoutEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
   useEffect(() => {
     let active = true;
     api(`/api/claims/${claim.id}/photos`)
@@ -1272,6 +1278,11 @@ export function WarehouseData({ claim, onClose, onSaved }) {
         onCancel={() => !busy && onClose()}
         mask={{ closable: !busy }}
         destroyOnHidden
+        afterOpenChange={(isOpen) => {
+          if (isOpen && window.matchMedia("(max-width: 767px)").matches) {
+            headingRef.current?.focus({ preventScroll: true });
+          }
+        }}
       >
         <Form
           className="data-dialog warehouse-dialog"
@@ -1304,7 +1315,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
               <X size={20} />
             </AppButton>
           </div>
-          <div className="panel-heading">
+          <div className="panel-heading" ref={headingRef} tabIndex={-1}>
             <span className="eyebrow">Warehouse Data</span>
             <h2>
               <span>{claim.serial}</span>
