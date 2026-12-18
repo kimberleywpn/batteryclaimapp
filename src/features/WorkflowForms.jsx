@@ -1002,21 +1002,59 @@ const fileAsPhoto = (file) =>
     reader.readAsDataURL(file);
   });
 const compressImageFile = async (file, maxSide = 1600, quality = 0.82) => {
-  if (!file.type.startsWith("image/") || typeof createImageBitmap !== "function")
+  if (!file.type.startsWith("image/"))
     return file;
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const context = canvas.getContext("2d");
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  const blob = await new Promise((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", quality),
-  );
+  const tooSmall = () => new Error("This photo is too small to use. Choose the original image or retake the photo.");
+  if (file.size < 2048) throw tooSmall();
+  let source;
+  let release = () => {};
+  if (typeof createImageBitmap === "function") {
+    try {
+      source = await createImageBitmap(file);
+      release = () => source.close();
+    } catch {
+      // Some Android camera providers cannot be decoded through ImageBitmap.
+    }
+  }
+  if (!source || source.width < 16 || source.height < 16) {
+    release();
+    const url = URL.createObjectURL(file);
+    try {
+      source = await new Promise((resolve, reject) => {
+        const image = new window.Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("Could not read this photo. Retake it or choose the original image."));
+        image.src = url;
+      });
+      release = () => URL.revokeObjectURL(url);
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      throw error;
+    }
+  }
+  const width = source.naturalWidth || source.width;
+  const height = source.naturalHeight || source.height;
+  if (width < 16 || height < 16) {
+    release();
+    throw tooSmall();
+  }
+  let blob;
+  try {
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", quality),
+    );
+  } finally {
+    release();
+  }
+  if (blob && blob.size < 2048) throw tooSmall();
   return blob
     ? new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), {
         type: "image/jpeg",
