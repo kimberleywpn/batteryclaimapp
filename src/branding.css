@@ -1092,6 +1092,36 @@
   min-width: 0;
 }
 
+.warehouse-upload-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.warehouse-upload-controls .claim-photo-upload {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.photo-native-input {
+  display: none;
+}
+
+.warehouse-upload-trigger {
+  width: 104px;
+  height: 104px;
+  margin-top: 12px;
+  border: 1px dashed #cbd7db;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--blue-dark);
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  font-size: .78rem;
+}
+
 @media (max-width: 480px) {
   .warehouse-photo-groups {
     grid-template-columns: minmax(0, 1fr);
