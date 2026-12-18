@@ -1080,7 +1080,7 @@ const fileAsAdminAttachment = async (file) => {
   return { ...encoded, size: uploadFile.size };
 };
 export function WarehouseData({ claim, onClose, onSaved }) {
-  const maxPhotosPerGroup = 3;
+  const maxPhotosFor = (kind) => kind === "test" ? 5 : 3;
   const initialValues = Object.fromEntries(
     warehouseFieldNames.map((name) => [name, claim.warehouse?.[name] || ""]),
   );
@@ -1117,6 +1117,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
   }, [claim.id]);
   async function addPhotos(kind, fileList) {
     setError("");
+    const limit = maxPhotosFor(kind);
     const files = [...fileList].filter((file) =>
       file.type.startsWith("image/"),
     );
@@ -1124,8 +1125,8 @@ export function WarehouseData({ claim, onClose, onSaved }) {
       setError("Choose an image file.");
       return;
     }
-    if (photos[kind].length + files.length > maxPhotosPerGroup) {
-      setError(`Add up to ${maxPhotosPerGroup} photos for each section.`);
+    if (photos[kind].length + files.length > limit) {
+      setError(`Add up to ${limit} ${kind === "test" ? "test result" : "battery"} photos.`);
       return;
     }
     try {
@@ -1138,7 +1139,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
       const added = await Promise.all(valid.map(fileAsPhoto));
       setPhotos((current) => ({
         ...current,
-        [kind]: [...current[kind], ...added].slice(0, maxPhotosPerGroup),
+        [kind]: [...current[kind], ...added].slice(0, limit),
       }));
     } catch (err) {
       setError(err.message);
@@ -1197,8 +1198,8 @@ export function WarehouseData({ claim, onClose, onSaved }) {
   }
   function applyOcrResult() {
     if (!ocrReview) return;
-    if (photos.test.length >= maxPhotosPerGroup) {
-      setError(`Test Result Photos are limited to ${maxPhotosPerGroup}. Remove one before applying the scan.`);
+    if (photos.test.length >= maxPhotosFor("test")) {
+      setError(`Test Result Photos are limited to ${maxPhotosFor("test")}. Remove one before applying the scan.`);
       return;
     }
     formApi.setFieldsValue(
@@ -1218,7 +1219,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
     );
     setPhotos((current) => ({
       ...current,
-      test: [...current.test, ocrReview.photo].slice(0, maxPhotosPerGroup),
+      test: [...current.test, ocrReview.photo].slice(0, maxPhotosFor("test")),
     }));
     setOcrReview(null);
     message.success("Test Sheet Applied");
@@ -1263,6 +1264,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
     </Form.Item>
   );
   const photoGroup = (title, kind) => {
+    const limit = maxPhotosFor(kind);
     const fileList = photos[kind].map((photo) => ({
       uid: photo.id,
       name: photo.name,
@@ -1276,9 +1278,9 @@ export function WarehouseData({ claim, onClose, onSaved }) {
         <div className="upload-heading attachment-heading">
           <div>
             <strong>{title}</strong>
-            <span>Up To 3 Photos, 10 MB Each</span>
+            <span>Up To {limit} Photos, 10 MB Each</span>
           </div>
-          <span>{fileList.length > maxPhotosPerGroup ? `${fileList.length} existing` : `${fileList.length} / ${maxPhotosPerGroup}`}</span>
+          <span>{fileList.length > limit ? `${fileList.length} existing` : `${fileList.length} / ${limit}`}</span>
         </div>
         <div className="warehouse-upload-controls"><AntUpload
           className="claim-photo-upload"
@@ -1298,8 +1300,8 @@ export function WarehouseData({ claim, onClose, onSaved }) {
             removePhoto(kind, file.uid);
             return false;
           }}
-        >{!isAndroid && fileList.length < maxPhotosPerGroup ? <AppButton className="ant-upload-trigger" type="button" disabled={busy}><Plus size={18} /><span>Upload</span></AppButton> : null}</AntUpload>
-        {isAndroid && fileList.length < maxPhotosPerGroup && <>
+        >{!isAndroid && fileList.length < limit ? <AppButton className="ant-upload-trigger" type="button" disabled={busy}><Plus size={18} /><span>Upload</span></AppButton> : null}</AntUpload>
+        {isAndroid && fileList.length < limit && <>
           <input
             ref={(input) => { photoPickerInputs.current[kind] = input; }}
             className="photo-native-input"
@@ -1403,7 +1405,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
                   disabled={busy || ocrBusy}
                   aria-label="Select test stage"
                 />
-                <AppButton type="button" className="secondary" onClick={() => ocrInput.current?.click()} loading={ocrBusy} disabled={busy || ocrBusy || photos.test.length >= maxPhotosPerGroup}>
+                <AppButton type="button" className="secondary" onClick={() => ocrInput.current?.click()} loading={ocrBusy} disabled={busy || ocrBusy || photos.test.length >= maxPhotosFor("test")}>
                   {!ocrBusy && <Camera size={17} />}
                   Scan Test Sheet
                 </AppButton>
