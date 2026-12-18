@@ -1001,11 +1001,32 @@ const fileAsPhoto = (file) =>
     reader.onerror = () => reject(new Error(`Could Not Read ${file.name}`));
     reader.readAsDataURL(file);
   });
-const compressImageFile = async (file, maxSide = 1600, quality = 0.82) => {
+const imageElementFromFile = (file) => {
+  const url = URL.createObjectURL(file);
+  return new Promise((resolve, reject) => {
+    const image = new window.Image();
+    image.onload = () => resolve({ image, release: () => URL.revokeObjectURL(url) });
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read this photo. Retake it or choose the original image."));
+    };
+    image.src = url;
+  });
+};
+const compressImageFile = async (file, maxSide = 1600, quality = 0.82, preserveOriginal = false) => {
   if (!file.type.startsWith("image/"))
     return file;
   const tooSmall = () => new Error("This photo is too small to use. Choose the original image or retake the photo.");
   if (file.size < 2048) throw tooSmall();
+  if (preserveOriginal && file.size <= 10 * 1024 * 1024 && /^image\/(?:jpeg|png|webp)$/i.test(file.type)) {
+    const { image, release } = await imageElementFromFile(file);
+    try {
+      if (image.naturalWidth < 16 || image.naturalHeight < 16) throw tooSmall();
+      return file;
+    } finally {
+      release();
+    }
+  }
   let source;
   let release = () => {};
   if (typeof createImageBitmap === "function") {
@@ -1018,19 +1039,9 @@ const compressImageFile = async (file, maxSide = 1600, quality = 0.82) => {
   }
   if (!source || source.width < 16 || source.height < 16) {
     release();
-    const url = URL.createObjectURL(file);
-    try {
-      source = await new Promise((resolve, reject) => {
-        const image = new window.Image();
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error("Could not read this photo. Retake it or choose the original image."));
-        image.src = url;
-      });
-      release = () => URL.revokeObjectURL(url);
-    } catch (error) {
-      URL.revokeObjectURL(url);
-      throw error;
-    }
+    const decoded = await imageElementFromFile(file);
+    source = decoded.image;
+    release = decoded.release;
   }
   const width = source.naturalWidth || source.width;
   const height = source.naturalHeight || source.height;
@@ -1118,7 +1129,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
       return;
     }
     try {
-      const compressed = await Promise.all(files.map(compressImageFile));
+      const compressed = await Promise.all(files.map((file) => compressImageFile(file, 1600, 0.82, isAndroid)));
       const valid = compressed.filter(
         (file) => file.size <= 10 * 1024 * 1024,
       );
@@ -1158,7 +1169,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
     setError("");
     try {
       const [compressed, ocrImage] = await Promise.all([
-        compressImageFile(file),
+        compressImageFile(file, 1600, 0.82, isAndroid),
         compressImageFile(file, 2400, 0.95),
       ]);
       const [photo, scanPhoto] = await Promise.all([
