@@ -849,7 +849,9 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
                     <div className="sales-test-line"><b>Before charge</b><span>{shown(c.warehouse?.preOcv)} V · {shown(c.warehouse?.preCca)} CCA</span><span>{shown(c.warehouse?.preResult)}</span></div>
                     <div className="sales-test-line"><b>After charge</b><span>{shown(c.warehouse?.postOcv)} V · {shown(c.warehouse?.postCca)} CCA</span><span>{shown(c.warehouse?.postResult || c.warehouse?.result)}</span></div>
                     <div className="sales-proposed"><span>Result</span><strong>{shown(c.admin?.result)}</strong></div>
-                    {c.admin?.remarks1 && <div className="sales-remarks"><b>Remarks</b> {c.admin.remarks1}</div>}
+                    <div className="sales-remarks" aria-label="Additional claim details remarks">
+                      <span>Remarks</span><span>{shown(c.admin?.remarks1)}</span>
+                    </div>
                   </div>
                 )}
                 <div className="sales-card-actions">
