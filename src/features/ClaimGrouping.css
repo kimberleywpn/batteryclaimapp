@@ -1,0 +1,160 @@
+.claims-filter-row.progress-subfilters-react {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 7px 14px;
+  overflow: visible;
+}
+
+.claims-filter-actions {
+  display: grid;
+  grid-template-columns: auto max-content auto 180px;
+  align-items: center;
+  gap: 6px 10px;
+  max-width: 100%;
+  margin-inline-start: auto;
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.claims-filter-actions > span:last-of-type { justify-self: end; }
+.claims-filter-actions .claims-date-sort { margin: 0; width: 100%; min-width: 0; }
+.claims-filter-row.progress-subfilters-react > .ant-segmented {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.claims-filter-actions .claim-view-options.ant-segmented {
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+}
+.claim-select-group { padding: 6px 16px; border-bottom: 1px solid var(--line); }
+.claim-company-heading:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+.claim-group-summary {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .78rem;
+}
+
+.claim-company-group {
+  border-bottom: 1px solid var(--line);
+}
+
+.claim-company-heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 14px;
+  border: 0;
+  background: #f7fafb;
+  color: var(--ink);
+  text-align: left;
+}
+
+.claim-company-heading:hover {
+  background: var(--blue-soft);
+}
+
+.claim-company-heading > svg {
+  flex: none;
+  transform: rotate(-90deg);
+  transition: transform .18s ease;
+}
+
+.claim-company-heading > svg.expanded {
+  transform: rotate(0);
+}
+
+.claim-company-name {
+  flex: 1;
+  min-width: 0;
+  font-size: .84rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.claim-company-name small {
+  display: block;
+  margin-top: 2px;
+  color: var(--blue);
+  font-size: .83rem;
+  font-weight: 700;
+}
+
+.claim-company-name .claim-branch-missing {
+  color: var(--muted);
+}
+
+.claim-company-meta {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: .78rem;
+  white-space: nowrap;
+}
+
+.claim-company-cases .claim-card {
+  padding: 10px 14px 10px 36px;
+  gap: 12px;
+  grid-template-columns: 1fr .8fr 1.5fr auto;
+}
+
+.claim-company-cases .claim-card:has(.claim-select) { padding-left: 50px; }
+.claim-company-meta { font-variant-numeric: tabular-nums; }
+@media (max-width: 940px) {
+  .claim-company-cases .claim-card { grid-template-columns: 1fr 1fr; }
+  .claim-company-cases .claim-card .row-actions { grid-area: auto; flex-wrap: wrap; }
+}
+@media (max-width: 640px) {
+  .claims-filter-actions {
+    width: 100%;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .claims-filter-actions > span:last-of-type { justify-self: start; }
+  .claim-view-options .ant-segmented-group { max-width: 100%; }
+  .claim-view-options .ant-segmented-item:last-child { flex-shrink: 1; min-width: 0; }
+  .claim-view-options .ant-segmented-item-label { white-space: normal; }
+  .claim-company-cases .claim-card { display: block; }
+  .claim-company-cases .claim-card .claim-party { margin-top: 4px; }
+  .claim-company-cases .claim-card .stage-wrap { margin: 8px 0; }
+  .claim-company-cases .claim-card .row-actions { display: flex; gap: 6px; }
+  .claim-company-cases .claim-card .row-actions .ant-btn { width: auto; }
+  .claim-company-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .claim-company-name {
+    flex-basis: calc(100% - 30px);
+  }
+
+  .claim-company-meta {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    width: 100%;
+    padding-left: 29px;
+    white-space: normal;
+  }
+
+  .claim-company-cases .claim-card {
+    padding-left: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .claim-company-heading > svg {
+    transition: none;
+  }
+}

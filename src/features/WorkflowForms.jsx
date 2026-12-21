@@ -445,7 +445,7 @@ const adminFieldNames = [
 ];
 const excludesReplacementItem = (result) => /return|reject/i.test(String(result || ""));
 
-export function AdminProcess({ claim, onClose, onSaved, readOnly = false }) {
+export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readOnly = false }) {
   const initialValues = Object.fromEntries(
     adminFieldNames.map((name) => [name, claim.admin?.[name] || ""]),
   );
@@ -541,7 +541,7 @@ export function AdminProcess({ claim, onClose, onSaved, readOnly = false }) {
       setWanLookupLoading(false);
     }
   }
-  async function save(action) {
+  async function save(action, advance = false) {
     setError("");
     if (stockLoading) {
       setError("Wait For Battery Stock To Finish Loading.");
@@ -570,7 +570,7 @@ export function AdminProcess({ claim, onClose, onSaved, readOnly = false }) {
       if (missing.includes("Settle Date")) formErrors.push({ name: "settleDate", errors: ["Enter Settle Date."] });
       if (missing.includes("Stock Type")) formErrors.push({ name: "stockType", errors: ["Choose Test Battery or Serviced Battery."] });
       if (formErrors.length) formApi.setFields(formErrors);
-      setError(`${action === "submit" ? "Cannot Send For Approval" : "Cannot Complete Claim"}. Complete: ${missing.join("; ")}.`);
+      setError(`${action === "submit" ? "Cannot Send For Approval" : action === "complete" ? "Cannot Complete Claim" : "Cannot Save Admin Details"}. Complete: ${missing.join("; ")}.`);
       return;
     }
     try {
@@ -586,7 +586,8 @@ export function AdminProcess({ claim, onClose, onSaved, readOnly = false }) {
         message.success("Admin Details Saved");
       }
       onSaved(result.claim);
-      onClose();
+      if (advance && nextClaim && onNext) onNext(nextClaim);
+      else onClose();
     } catch (err) {
       if (!err?.errorFields) setError(err.message);
     } finally {
@@ -910,6 +911,11 @@ export function AdminProcess({ claim, onClose, onSaved, readOnly = false }) {
               }
             >
               Save Details
+            </AppButton>
+          )}
+          {!readOnly && nextClaim && (
+            <AppButton className="secondary" loading={busy} disabled={attachmentLoading} title={`Save and open ${nextClaim.serial}`} onClick={() => save("save-details", true)}>
+              Save &amp; Next
             </AppButton>
           )}
           {!readOnly && settlement && claim.status !== "complete" && (

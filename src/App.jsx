@@ -26,6 +26,7 @@ import {
   ArrowUp,
   Ban,
   BatteryCharging,
+  ChevronDown,
   Check,
   FileText,
   History,
@@ -56,6 +57,8 @@ import ClaimsOverview, { matchesOverview } from "./features/ClaimsOverview";
 import { RemarksContent } from "./components/RemarkLinks";
 import { attachmentLinkRows } from "./utils/remarkLinks";
 import { additionalMetrics, formatDisplayDate, shown, stageLabel, titleCase } from "./utils/claimFormatting";
+import { groupClaimsByCompanyBranch, groupKeyForClaim, sortClaims, claimSortOptions, groupSortOptions } from "./utils/claimGrouping";
+import "./features/ClaimGrouping.css";
 
 const ManagementDashboard = lazy(() => import("./features/ManagementDashboard"));
 const ReportPanel = lazy(() => import("./features/ReportPanel"));
@@ -1072,7 +1075,10 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
   const [overviewFilter, setOverviewFilter] = useState(null);
   const [view, setView] = useState("all");
   const [subfilter, setSubfilter] = useState("all");
-  const [dateSort, setDateSort] = useState("desc");
+  const [sort, setSort] = useState("desc");
+  const [groupMode, setGroupMode] = useState(false);
+  const [groupPages, setGroupPages] = useState({});
+  const [expandedGroupKeys, setExpandedGroupKeys] = useState([]);
   const [page, setPage] = useState(1);
   const [selectedClaim, setSelectedClaim] = useState(null);
   const [claimForm, setClaimForm] = useState(null);
@@ -1096,6 +1102,8 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
   const canRunWarehouse = ["master", "owner", "admin", "warehouse_preview"].includes(session.role);
   const canViewAdminProcess = canRunWarehouse;
   const pageSize = 10;
+  const groupPageSize = 8;
+
   useEffect(() => {
     import("@zxing/browser");
   }, []);
@@ -1130,28 +1138,36 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
   const filtered = activeSubfilter
     ? baseFiltered.filter(activeSubfilter.test)
     : baseFiltered;
-  const sortedFiltered = useMemo(
-    () =>
-      [...filtered].sort((a, b) => {
-        const comparison = String(a.claimDate || "").localeCompare(
-          String(b.claimDate || ""),
-        );
-        return dateSort === "asc" ? comparison : -comparison;
-      }),
-    [filtered, dateSort],
-  );
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const visible = sortedFiltered.slice(
-    (page - 1) * pageSize,
-    page * pageSize,
-  );
-  const selectableVisible = settlementView && canManage ? visible.filter((claim) => claim.status === "settlement") : view === "reported" ? visible.filter((claim) => claim.status === "reported" && !claim.warehouse?.receivedDate) : [];
-  const allVisibleSelected = selectableVisible.length > 0 && selectableVisible.every((claim) => selectedIds.includes(claim.id));
-  useEffect(() => setPage(1), [query, view]);
+  const companyGroups = useMemo(() => groupMode ? groupClaimsByCompanyBranch(filtered, sort) : [], [filtered, groupMode, sort]);
+  const visibleGroups = companyGroups.slice((page - 1) * groupPageSize, page * groupPageSize);
+  const visible = useMemo(() => groupMode ? [] : sortClaims(filtered, sort).slice((page - 1) * pageSize, page * pageSize), [filtered, groupMode, sort, page]);
+  const pageCount = Math.max(1, Math.ceil((groupMode ? companyGroups.length : filtered.length) / (groupMode ? groupPageSize : pageSize)));
+  const activeAdminGroup = groupMode && view === "admin" && adminClaim ? companyGroups.find((group) => group.key === groupKeyForClaim(adminClaim)) : null;
+  const activeAdminIndex = activeAdminGroup?.claims.findIndex((claim) => claim.id === adminClaim?.id) ?? -1;
+  const nextAdminClaim = activeAdminIndex >= 0 ? activeAdminGroup?.claims[activeAdminIndex + 1] || null : null;
+  const bulkEnabled = (settlementView && canManage) || (view === "reported" && canRunWarehouse);
+  function selectCases(items, label) {
+    const ids = items.filter(c => settlementView ? c.status === "settlement" : c.status === "reported" && !c.warehouse?.receivedDate).map(c => c.id);
+    const count = ids.filter(id => selectedIds.includes(id)).length;
+    return (
+      <Checkbox checked={!!ids.length && count === ids.length} indeterminate={count > 0 && count < ids.length}
+        disabled={completionBusy || bulkBusy || !ids.length}
+        onChange={({ target: { checked } }) => setSelectedIds(current => checked
+          ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id)))}>
+        {label}{groupMode && ` (${ids.length})`}
+      </Checkbox>
+    );
+  }
+  useEffect(() => setPage(current => Math.min(current, pageCount)), [pageCount]);
   useEffect(() => setSubfilter("all"), [view]);
-  useEffect(() => setPage(1), [subfilter]);
-  useEffect(() => setPage(1), [dateSort]);
-  useEffect(() => setSelectedIds([]), [view, subfilter, query, overviewFilter]);
+  useEffect(() => {
+    setPage(1);
+    setGroupPages({});
+  }, [query, view, subfilter, sort, groupMode, overviewFilter]);
+  useEffect(() => {
+    setExpandedGroupKeys([]);
+    setSelectedIds([]);
+  }, [view, subfilter, query, overviewFilter, groupMode]);
   async function completeCases(items) {
     setCompletionBusy(true);
     setCompletionResult(null);
@@ -1205,6 +1221,81 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
       setBulkBusy(false);
     }
   }
+  const renderClaimCard = (c) => (
+    <article className="claim-card" key={c.id}>
+      {((view === "reported" && canRunWarehouse) || (settlementView && canManage)) && (
+        <Checkbox
+          className="claim-select"
+          checked={selectedIds.includes(c.id)}
+          disabled={completionBusy || (!settlementView && (c.status !== "reported" || !!c.warehouse?.receivedDate))}
+          aria-label={`Select ${c.caseNumber || c.serial}`}
+          onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, c.id] : current.filter((id) => id !== c.id))}
+        />
+      )}
+      <div className="claim-identity">
+        <AppButton
+          className="serial-link"
+          title="Open Case Preview"
+          onClick={() => setSelectedClaim(c)}
+        >
+          {c.serial}
+        </AppButton>
+        <div className="case-model">
+          {c.model || "Model Not Recorded"}
+        </div>
+        <div className="secondary-text">
+          Report Date: {shown(c.claimDate)}
+        </div>
+      </div>
+      <div className="claim-party">
+        {!groupMode && <>
+          <div className="customer">{c.customer || c.dealerName || "Customer Not Recorded"}</div>
+          {c.branchName && <small className="branch-code claim-branch-code">{c.branchName}</small>}
+        </>}
+        <div className="case-area">{c.area || "Area Not Recorded"}</div>
+        <div className="case-agent">
+          {c.salesperson || "Sales Agent Not Recorded"}
+        </div>
+      </div>
+      <div className="stage-wrap">
+        <div>
+          <div className="stage-title">{stageLabel(c.status)}</div>
+          <div className="stage-next">{stageDetail(c, view)}</div>
+          {settlementView && <>
+            <div className="stage-next">Result: {shown(c.admin?.result)}</div>
+            <div className="stage-next">Settle Date: {shown(c.admin?.settleDate)} · WAN: {shown(c.admin?.wanNo)}</div>
+            <div className="stage-next">{completionMissing(c).length ? `Missing: ${completionMissing(c).join(", ")}` : "Ready to complete"}</div>
+          </>}
+          {["admin", "settlement"].includes(c.status) && c.admin?.pendingReason && (
+            <div className="stage-pending-reason">
+              Pending: {c.admin.pendingReason}
+            </div>
+          )}
+        </div>
+      </div>
+      {canRunWarehouse && c.status !== "cancelled" && (
+        <div className="row-actions">
+          <AppButton
+            className="secondary"
+            onClick={() => setWarehouseClaim(c)}
+          >
+            Warehouse Data
+          </AppButton>
+          {canViewAdminProcess && (
+            <AppButton
+              className="secondary"
+              onClick={() => setAdminClaim(c)}
+            >
+              {settlementView && canManage ? "Edit Settlement" : canManage ? "Admin Process" : "View Admin Process"}
+            </AppButton>
+          )}
+          {settlementView && canManage && <Popconfirm placement="topLeft" title={`Complete ${c.serial}?`} okText="Complete" disabled={completionBusy || completionMissing(c).length > 0} onConfirm={() => completeCases([c])}>
+            <AppButton className="primary" disabled={completionBusy || completionMissing(c).length > 0}>Complete</AppButton>
+          </Popconfirm>}
+        </div>
+      )}
+    </article>
+  );
   return (
     <>
       <div className="top-actions">
@@ -1276,126 +1367,75 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
               }))}
             />
           )}
-          <Select
-            className="claims-date-sort"
-            value={dateSort}
-            onChange={setDateSort}
-            aria-label="Sort By Report Date"
-            options={[
-              { value: "desc", label: "Report Date: Newest" },
-              { value: "asc", label: "Report Date: Oldest" },
-            ]}
-          />
-        </div>
-        {view === "reported" && canRunWarehouse && (
-          <div className="bulk-receive-bar">
-            <Checkbox
-              checked={allVisibleSelected}
-              indeterminate={!allVisibleSelected && selectableVisible.some((claim) => selectedIds.includes(claim.id))}
-              disabled={!selectableVisible.length}
-              onChange={(event) => {
-                const ids = selectableVisible.map((claim) => claim.id);
-                setSelectedIds((current) => event.target.checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
+          <div className="claims-filter-actions">
+            <span>View</span>
+            <Segmented
+              className="claim-view-options"
+              aria-label="Claim View"
+              value={groupMode ? "grouped" : "list"}
+              options={[
+                { value: "list", label: "List" },
+                { value: "grouped", label: "By Company & Branch" },
+              ]}
+              onChange={(viewMode) => {
+                if (viewMode === "list" && !claimSortOptions.some(option => option.value === sort)) {
+                  setSort("desc");
+                }
+                setGroupMode(viewMode === "grouped");
               }}
-            >
-              Select This Page
-            </Checkbox>
-            <span>{selectedIds.length.toLocaleString()} selected</span>
-            <AppButton className="primary" disabled={!selectedIds.length} onClick={() => { setBulkResult(null); setBulkOpen(true); }}>
-              Mark As Received
-            </AppButton>
+            />
+            <span>Sort</span>
+            <Select className="claims-date-sort" value={sort} onChange={setSort}
+              aria-label="Sort Claims" options={groupMode ? groupSortOptions : claimSortOptions} />
           </div>
-        )}
-        {settlementView && canManage && <div className="bulk-receive-bar">
-          <Checkbox checked={allVisibleSelected} indeterminate={!allVisibleSelected && selectableVisible.some((claim) => selectedIds.includes(claim.id))} disabled={completionBusy || !selectableVisible.length} onChange={(event) => {
-            const ids = selectableVisible.map((claim) => claim.id);
-            setSelectedIds((current) => event.target.checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
-          }}>Select This Page</Checkbox>
-          <span>{selectedIds.length} selected</span>
-          <AppButton className="primary" disabled={completionBusy || !selectedIds.length} onClick={() => { setCompletionResult(null); setCompletionOpen(true); }}>Complete Selected</AppButton>
+        </div>
+        {bulkEnabled && <div className="bulk-receive-bar">
+          {!groupMode && selectCases(visible, "Select This Page")}
+          <span aria-live="polite">{selectedIds.length.toLocaleString()} selected</span>
+          {groupMode && !!selectedIds.length && <AppButton disabled={completionBusy || bulkBusy} onClick={() => setSelectedIds([])}>Clear Selection</AppButton>}
+          {settlementView
+            ? <AppButton className="primary" disabled={completionBusy || !selectedIds.length} onClick={() => { setCompletionResult(null); setCompletionOpen(true); }}>Complete Selected</AppButton>
+            : <AppButton className="primary" disabled={!selectedIds.length} onClick={() => { setBulkResult(null); setBulkOpen(true); }}>Mark As Received</AppButton>}
         </div>}
         {settlementView && completionResult?.errors.length > 0 && !completionOpen && <Alert type={completionResult.errors.length ? "warning" : "success"} showIcon message={`${completionResult.completed} completed`} description={completionResult.errors.map((error) => <div key={error}>{error}</div>)} />}
         {overviewFilter && <div className="overview-filter-bar"><strong>Showing: {overviewFilter.label}</strong><span>{filtered.length.toLocaleString()} cases</span><AppButton onClick={() => { setOverviewFilter(null); setPage(1); }}>Clear Filter</AppButton></div>}
+        {groupMode && <div className="claim-group-summary">{filtered.length.toLocaleString()} cases · {companyGroups.length.toLocaleString()} groups</div>}
         <div className="claim-list">
-          {visible.map((c) => (
-              <article className="claim-card" key={c.id}>
-              {((view === "reported" && canRunWarehouse) || (settlementView && canManage)) && (
-                <Checkbox
-                  className="claim-select"
-                  checked={selectedIds.includes(c.id)}
-                  disabled={completionBusy || (!settlementView && (c.status !== "reported" || !!c.warehouse?.receivedDate))}
-                  aria-label={`Select ${c.caseNumber || c.serial}`}
-                  onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, c.id] : current.filter((id) => id !== c.id))}
-                />
-              )}
-              <div className="claim-identity">
-                <AppButton
-                  className="serial-link"
-                  title="Open Case Preview"
-                  onClick={() => setSelectedClaim(c)}
-                >
-                  {c.serial}
-                </AppButton>
-                <div className="case-model">
-                  {c.model || "Model Not Recorded"}
-                </div>
-                <div className="secondary-text">
-                  Report Date: {shown(c.claimDate)}
-                </div>
-              </div>
-              <div className="claim-party">
-                <div className="customer">{c.customer || c.dealerName || "Customer Not Recorded"}</div>
-                {c.branchName && (
-                  <small className="branch-code claim-branch-code">
-                    {c.branchName}
-                  </small>
-                )}
-                <div className="case-area">{c.area || "Area Not Recorded"}</div>
-                <div className="case-agent">
-                  {c.salesperson || "Sales Agent Not Recorded"}
-                </div>
-              </div>
-              <div className="stage-wrap">
-                <div>
-                  <div className="stage-title">{stageLabel(c.status)}</div>
-                  <div className="stage-next">{stageDetail(c, view)}</div>
-                  {settlementView && <>
-                    <div className="stage-next">Result: {shown(c.admin?.result)}</div>
-                    <div className="stage-next">Settle Date: {shown(c.admin?.settleDate)} · WAN: {shown(c.admin?.wanNo)}</div>
-                    <div className="stage-next">{completionMissing(c).length ? `Missing: ${completionMissing(c).join(", ")}` : "Ready to complete"}</div>
-                  </>}
-                  {["admin", "settlement"].includes(c.status) && c.admin?.pendingReason && (
-                    <div className="stage-pending-reason">
-                      Pending: {c.admin.pendingReason}
-                    </div>
-                  )}
-                </div>
-              </div>
-              {canRunWarehouse && c.status !== "cancelled" && (
-                <div className="row-actions">
-                  <AppButton
-                    className="secondary"
-                    onClick={() => setWarehouseClaim(c)}
-                  >
-                    Warehouse Data
-                  </AppButton>
-                  {canViewAdminProcess && (
-                    <AppButton
-                      className="secondary"
-                      onClick={() => setAdminClaim(c)}
-                    >
-                      {settlementView && canManage ? "Edit Settlement" : canManage ? "Admin Process" : "View Admin Process"}
-                    </AppButton>
-                  )}
-                  {settlementView && canManage && <Popconfirm placement="topLeft" title={`Complete ${c.serial}?`} okText="Complete" disabled={completionBusy || completionMissing(c).length > 0} onConfirm={() => completeCases([c])}>
-                    <AppButton className="primary" disabled={completionBusy || completionMissing(c).length > 0}>Complete</AppButton>
-                  </Popconfirm>}
-                </div>
-              )}
-              </article>
-          ))}
+          {groupMode ? visibleGroups.map((group, index) => {
+            const expanded = expandedGroupKeys.includes(group.key);
+            const groupId = `claim-company-group-${page}-${index}`;
+            const groupPage = Math.min(groupPages[group.key] || 1, Math.ceil(group.claims.length / pageSize));
+            const selected = bulkEnabled ? group.claims.filter(c => selectedIds.includes(c.id)).length : 0;
+            return (
+              <section className="claim-company-group" key={group.key}>
+                <button type="button" className="claim-company-heading" aria-expanded={expanded}
+                  aria-controls={expanded ? groupId : undefined}
+                  onClick={() => setExpandedGroupKeys(current => expanded ? current.filter(key => key !== group.key) : [...current, group.key])}>
+                  <ChevronDown size={18} aria-hidden="true" className={expanded ? "expanded" : ""} />
+                  <span className="claim-company-name">
+                    {group.company}
+                    <small className={group.branch ? undefined : "claim-branch-missing"}>
+                      {group.branch || "No Branch Listed"}
+                    </small>
+                  </span>
+                  <span className="claim-company-meta">
+                    <strong>{selected > 0 && `${selected} selected · `}{group.claims.length} {group.claims.length === 1 ? "case" : "cases"}</strong>
+                  </span>
+                </button>
+                {expanded && <div id={groupId} className="claim-company-cases">
+                  {bulkEnabled && <div className="claim-select-group">{selectCases(group.claims, "Select Group")}</div>}
+                  {group.claims.slice((groupPage - 1) * pageSize, groupPage * pageSize).map(renderClaimCard)}
+                  {group.claims.length > pageSize && <AppPagination page={groupPage} total={group.claims.length} pageSize={pageSize}
+                    onChange={next => {
+                      setGroupPages(current => ({ ...current, [group.key]: next }));
+                      document.getElementById(groupId)?.previousElementSibling?.scrollIntoView({ block: "start" });
+                    }} />}
+                </div>}
+              </section>
+            );
+          }) : visible.map(renderClaimCard)}
         </div>
-        {!visible.length && (
+        {!filtered.length && (
           <div className="empty">
             <SearchIcon size={22} />
             <strong>No Claims Found</strong>
@@ -1404,8 +1444,8 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
         )}
         <AppPagination
           page={page}
-          total={filtered.length}
-          pageSize={pageSize}
+          total={groupMode ? companyGroups.length : filtered.length}
+          pageSize={groupMode ? groupPageSize : pageSize}
           onChange={setPage}
         />
       </section>
@@ -1440,10 +1480,13 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
       )}
       {adminClaim && (
         <AdminProcess
+          key={adminClaim.id}
           claim={adminClaim}
           readOnly={!canManage}
           onClose={() => setAdminClaim(null)}
           onSaved={onClaimSaved}
+          nextClaim={canManage ? nextAdminClaim : null}
+          onNext={(next) => setAdminClaim(next)}
         />
       )}
       {warehouseClaim && (
