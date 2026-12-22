@@ -158,3 +158,19 @@
     transition: none;
   }
 }
+.sales-workspace .sales-view-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.sales-view-control .claim-view-options.ant-segmented {
+  min-width: 0;
+  max-width: 100%;
+}

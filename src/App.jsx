@@ -646,10 +646,46 @@ const salesViews = [
   { id: "pending", label: "Awaiting My Review" },
   { id: "history", label: "Review History" },
 ];
+function ClaimViewSwitch({ grouped, onChange }) {
+  return (
+    <Segmented
+      className="claim-view-options"
+      aria-label="Claim View"
+      value={grouped ? "grouped" : "list"}
+      options={[
+        { value: "list", label: "List" },
+        { value: "grouped", label: "By Company & Branch" },
+      ]}
+      onChange={value => onChange(value === "grouped")}
+    />
+  );
+}
+
+function ClaimGroupHeading({ group, expanded, groupId, selected, onToggle }) {
+  return (
+    <button type="button" className="claim-company-heading" aria-expanded={expanded}
+      aria-controls={expanded ? groupId : undefined} onClick={onToggle}>
+      <ChevronDown size={18} aria-hidden="true" className={expanded ? "expanded" : ""} />
+      <span className="claim-company-name">
+        {group.company}
+        <small className={group.branch ? undefined : "claim-branch-missing"}>
+          {group.branch || "No Branch Listed"}
+        </small>
+      </span>
+      <span className="claim-company-meta">
+        <strong>{selected > 0 && `${selected} selected · `}{group.claims.length} {group.claims.length === 1 ? "case" : "cases"}</strong>
+      </span>
+    </button>
+  );
+}
+
 function SalesApprovals({ claims, onClaimSaved, session }) {
   const [view, setView] = useState(() => new URLSearchParams(window.location.search).get("view") === "progress" ? "progress" : "pending");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [groupMode, setGroupMode] = useState(false);
+  const [openGroups, setOpenGroups] = useState({});
+  const [groupPages, setGroupPages] = useState({});
   const [preview, setPreview] = useState(null);
   const [review, setReview] = useState(null);
   const [photoClaim, setPhotoClaim] = useState(null);
@@ -700,19 +736,39 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
     return categories[view].filter(
       (c) =>
         !needle ||
-        `${c.serial} ${c.model} ${c.customer} ${c.dealerName} ${c.area} ${c.salesperson} ${c.admin?.result}`
+        `${c.serial} ${c.model} ${c.customer} ${c.dealerName} ${c.branchName || ""} ${c.area} ${c.salesperson} ${c.admin?.result}`
           .toLowerCase()
           .includes(needle),
     );
   }, [categories, view, query]);
-  useEffect(() => setPage(1), [view, query]);
-  useEffect(() => setSelectedIds([]), [view, query]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  useEffect(() => setPage((current) => Math.min(current, pageCount)), [pageCount]);
-  const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
-  const selectedClaims = categories.pending.filter((claim) => selectedIds.includes(claim.id) && canApproveClaim(claim));
-  const selectableVisible = view === "pending" && canApprove ? visible.filter(canApproveClaim) : [];
-  const allVisibleSelected = selectableVisible.length > 0 && selectableVisible.every((claim) => selectedIds.includes(claim.id));
+  const groups = useMemo(() => groupMode ? groupClaimsByCompanyBranch(filtered, "desc") : [], [filtered, groupMode]);
+  const pageLimit = groupMode ? 8 : pageSize;
+  const total = groupMode ? groups.length : filtered.length;
+  const pageCount = Math.max(1, Math.ceil(total / pageLimit));
+  useEffect(() => {
+    setPage(1);
+    setSelectedIds([]);
+    setOpenGroups({});
+    setGroupPages({});
+  }, [view, query, groupMode]);
+  useEffect(() => setPage(current => Math.min(current, pageCount)), [pageCount]);
+
+  const start = (page - 1) * pageLimit;
+  const visible = groupMode ? [] : filtered.slice(start, start + pageLimit);
+  const visibleGroups = groups.slice(start, start + pageLimit);
+  const selectedClaims = categories.pending.filter(claim => selectedIds.includes(claim.id) && canApproveClaim(claim));
+  const showBulkActions = view === "pending" && canApprove;
+  function renderSelectCases(cases, label, showCount = false) {
+    const ids = cases.filter(canApproveClaim).map(claim => claim.id);
+    const count = ids.filter(id => selectedIds.includes(id)).length;
+    return (
+      <Checkbox checked={ids.length > 0 && count === ids.length} indeterminate={count > 0 && count < ids.length}
+        disabled={!ids.length} onChange={({ target: { checked } }) => setSelectedIds(current => checked
+          ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id)))}>
+        {label}{showCount && ` (${ids.length})`}
+      </Checkbox>
+    );
+  }
   const metric = (value, label, tone) => (
     <article>
       <span className={`approval-dot ${tone}`} />
@@ -743,6 +799,93 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
           setApprovingId(null);
         }
   };
+  function renderCard(c) {
+    const inProgress = [
+        "reported",
+        "arrived",
+        "tested",
+        "admin",
+      ].includes(c.status),
+      decided = ["approved", "review_requested"].includes(
+        c.approval?.decision,
+      );
+    return (
+      <article className={`sales-card${view === "pending" && canApproveClaim(c) ? " sales-selectable" : ""}`} key={c.id}>
+        {view === "pending" && canApproveClaim(c) && (
+          <Checkbox className="sales-case-select" aria-label={`Select ${c.serial}`} checked={selectedIds.includes(c.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, c.id])] : current.filter((id) => id !== c.id))} />
+        )}
+        <div>
+          <AppButton
+            className="serial-link"
+            onClick={() => setPreview(c)}
+          >
+            {c.serial}
+          </AppButton>
+          <div className="case-model">{shown(c.model)}</div>
+          <div className="secondary-text">
+            Report Date: {shown(c.claimDate)}
+          </div>
+        </div>
+        <div>
+          <div className="customer">{shown(c.customer || c.dealerName)}</div>
+          {c.branchName && (
+            <small className="branch-code sales-branch-code">
+              {c.branchName}
+            </small>
+          )}
+          {view !== "pending" && <div className="case-area">{shown(c.area)} · {shown(c.salesperson)}</div>}
+        </div>
+        {view !== "pending" && <div>
+          <div className="stage-title">{status(c)}</div>
+          <div className="stage-next">
+            {inProgress ? stageDetail(c, view) : shown(c.admin?.result)}
+          </div>
+        </div>}
+        {view === "pending" && (
+          <div className="sales-review-facts">
+            <div className="sales-review-topline">
+              <div className="sales-test-line"><b>Used months</b><span>{shown(c.batteryUsedMonths)}</span></div>
+              <AppButton className="sales-photo-quick" onClick={() => setPhotoClaim(c)} aria-label={`View photos for ${c.serial}`} title="View Photos">
+                <Images size={16} aria-hidden="true" /><span>Photos</span>
+              </AppButton>
+            </div>
+            <div className="sales-test-line"><b>Before charge</b><span>{shown(c.warehouse?.preOcv)} V · {shown(c.warehouse?.preCca)} CCA</span><span>{shown(c.warehouse?.preResult)}</span></div>
+            <div className="sales-test-line"><b>After charge</b><span>{shown(c.warehouse?.postOcv)} V · {shown(c.warehouse?.postCca)} CCA</span><span>{shown(c.warehouse?.postResult || c.warehouse?.result)}</span></div>
+            <div className="sales-proposed"><span>Result</span><strong>{shown(c.admin?.result)}</strong></div>
+            <div className="sales-remarks" aria-label="Additional claim details remarks">
+              <span>Remarks</span><span>{shown(c.admin?.remarks1)}</span>
+            </div>
+          </div>
+        )}
+        <div className="sales-card-actions">
+        {view === "pending" && canApproveClaim(c) && <>
+          <Popconfirm placement="topLeft" title={`Approve ${c.serial}?`} okText="Approve" cancelText="Cancel" onConfirm={() => approveFromList(c)} disabled={!!approvingId}>
+            <AppButton className="primary" loading={approvingId === c.id} disabled={!!approvingId}>Approve</AppButton>
+          </Popconfirm>
+          <AppButton className="secondary" disabled={!!approvingId} onClick={() => { setRequestId(c.id); setRequestComment(""); }}>Request Review</AppButton>
+        </>}
+        <AppButton
+          className={
+            "secondary"
+          }
+          onClick={() => (inProgress || view === "pending" ? setPreview(c) : setReview(c))}
+        >
+          {inProgress
+            ? "View Case"
+            : decided ? "View Decision" : "View Details"}
+        </AppButton>
+        {view !== "pending" && <AppButton className="secondary" onClick={() => setPhotoClaim(c)} aria-label={`View photos for ${c.serial}`}>
+          <Images size={16} aria-hidden="true" /> Photos
+        </AppButton>}
+        </div>
+        {requestId === c.id && <div className="sales-inline-review">
+          <label htmlFor={`review-${c.id}`}>Reason for admin review</label>
+          <Input.TextArea id={`review-${c.id}`} value={requestComment} onChange={(event) => setRequestComment(event.target.value)} rows={2} maxLength={2000} disabled={!!approvingId} />
+          <Space><AppButton className="primary" loading={approvingId === c.id} disabled={!!approvingId || !requestComment.trim()} onClick={() => requestReviewFromList(c)}>Send Request</AppButton><AppButton disabled={!!approvingId} onClick={() => setRequestId(null)}>Cancel</AppButton></Space>
+        </div>}
+      </article>
+    );
+  }
   return (
     <>
       <section className="sales-metrics">
@@ -782,112 +925,45 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
             {["master", "owner", "admin"].includes(session.role) && <NotifySalesperson claims={claims} session={session} />}
           </div>
         </div>
-        {view === "pending" && canApprove && (
+        <div className="progress-subfilters-react claims-filter-row sales-view-row">
+          <div className="sales-view-control">
+            <span>View</span>
+            <ClaimViewSwitch grouped={groupMode} onChange={setGroupMode} />
+          </div>
+        </div>
+        {showBulkActions && (
           <div className="sales-bulk-bar">
-            <Checkbox
-              checked={allVisibleSelected}
-              indeterminate={!allVisibleSelected && selectableVisible.some((claim) => selectedIds.includes(claim.id))}
-              disabled={!selectableVisible.length}
-              onChange={(event) => {
-                const ids = selectableVisible.map((claim) => claim.id);
-                setSelectedIds((current) => event.target.checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
-              }}
-            >Select This Page</Checkbox>
+            {!groupMode && renderSelectCases(visible, "Select This Page")}
             <span>{selectedClaims.length} Selected</span>
             {selectedClaims.length > 0 && <AppButton type="text" onClick={() => setSelectedIds([])}>Clear</AppButton>}
             <AppButton className="primary" disabled={!selectedClaims.length} onClick={() => setBulkClaims(selectedClaims)}><Check size={16} /> Approve Selected</AppButton>
           </div>
         )}
+        {groupMode && <div className="claim-group-summary">{filtered.length.toLocaleString()} cases · {groups.length.toLocaleString()} groups</div>}
         <div className="sales-list">
-          {visible.map((c) => {
-            const inProgress = [
-                "reported",
-                "arrived",
-                "tested",
-                "admin",
-              ].includes(c.status),
-              decided = ["approved", "review_requested"].includes(
-                c.approval?.decision,
-              );
+          {groupMode ? visibleGroups.map((group, index) => {
+            const groupId = `sales-claim-group-${page}-${index}`;
+            const expanded = !!openGroups[group.key];
+            const groupPage = Math.min(groupPages[group.key] || 1, Math.ceil(group.claims.length / pageSize));
+            const offset = (groupPage - 1) * pageSize;
+            const selected = showBulkActions ? group.claims.filter(claim => selectedIds.includes(claim.id)).length : 0;
             return (
-              <article className={`sales-card${view === "pending" && canApproveClaim(c) ? " sales-selectable" : ""}`} key={c.id}>
-                {view === "pending" && canApproveClaim(c) && (
-                  <Checkbox className="sales-case-select" aria-label={`Select ${c.serial}`} checked={selectedIds.includes(c.id)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, c.id])] : current.filter((id) => id !== c.id))} />
-                )}
-                <div>
-                  <AppButton
-                    className="serial-link"
-                    onClick={() => setPreview(c)}
-                  >
-                    {c.serial}
-                  </AppButton>
-                  <div className="case-model">{shown(c.model)}</div>
-                  <div className="secondary-text">
-                    Report Date: {shown(c.claimDate)}
-                  </div>
-                </div>
-                <div>
-                  <div className="customer">{shown(c.customer || c.dealerName)}</div>
-                  {c.branchName && (
-                    <small className="branch-code sales-branch-code">
-                      {c.branchName}
-                    </small>
+              <section className="claim-company-group" key={group.key}>
+                <ClaimGroupHeading group={group} expanded={expanded} groupId={groupId} selected={selected}
+                  onToggle={() => setOpenGroups(current => ({ ...current, [group.key]: !current[group.key] }))} />
+                {expanded && <div id={groupId}>
+                  {showBulkActions && <div className="claim-select-group">{renderSelectCases(group.claims, "Select Group", true)}</div>}
+                  {group.claims.slice(offset, offset + pageSize).map(renderCard)}
+                  {group.claims.length > pageSize && (
+                    <AppPagination page={groupPage} total={group.claims.length} pageSize={pageSize}
+                      onChange={next => setGroupPages(current => ({ ...current, [group.key]: next }))} />
                   )}
-                  {view !== "pending" && <div className="case-area">{shown(c.area)} · {shown(c.salesperson)}</div>}
-                </div>
-                {view !== "pending" && <div>
-                  <div className="stage-title">{status(c)}</div>
-                  <div className="stage-next">
-                    {inProgress ? stageDetail(c, view) : shown(c.admin?.result)}
-                  </div>
                 </div>}
-                {view === "pending" && (
-                  <div className="sales-review-facts">
-                    <div className="sales-review-topline">
-                      <div className="sales-test-line"><b>Used months</b><span>{shown(c.batteryUsedMonths)}</span></div>
-                      <AppButton className="sales-photo-quick" onClick={() => setPhotoClaim(c)} aria-label={`View photos for ${c.serial}`} title="View Photos">
-                        <Images size={16} aria-hidden="true" /><span>Photos</span>
-                      </AppButton>
-                    </div>
-                    <div className="sales-test-line"><b>Before charge</b><span>{shown(c.warehouse?.preOcv)} V · {shown(c.warehouse?.preCca)} CCA</span><span>{shown(c.warehouse?.preResult)}</span></div>
-                    <div className="sales-test-line"><b>After charge</b><span>{shown(c.warehouse?.postOcv)} V · {shown(c.warehouse?.postCca)} CCA</span><span>{shown(c.warehouse?.postResult || c.warehouse?.result)}</span></div>
-                    <div className="sales-proposed"><span>Result</span><strong>{shown(c.admin?.result)}</strong></div>
-                    <div className="sales-remarks" aria-label="Additional claim details remarks">
-                      <span>Remarks</span><span>{shown(c.admin?.remarks1)}</span>
-                    </div>
-                  </div>
-                )}
-                <div className="sales-card-actions">
-                {view === "pending" && canApproveClaim(c) && <>
-                  <Popconfirm placement="topLeft" title={`Approve ${c.serial}?`} okText="Approve" cancelText="Cancel" onConfirm={() => approveFromList(c)} disabled={!!approvingId}>
-                    <AppButton className="primary" loading={approvingId === c.id} disabled={!!approvingId}>Approve</AppButton>
-                  </Popconfirm>
-                  <AppButton className="secondary" disabled={!!approvingId} onClick={() => { setRequestId(c.id); setRequestComment(""); }}>Request Review</AppButton>
-                </>}
-                <AppButton
-                  className={
-                    "secondary"
-                  }
-                  onClick={() => (inProgress || view === "pending" ? setPreview(c) : setReview(c))}
-                >
-                  {inProgress
-                    ? "View Case"
-                    : decided ? "View Decision" : "View Details"}
-                </AppButton>
-                {view !== "pending" && <AppButton className="secondary" onClick={() => setPhotoClaim(c)} aria-label={`View photos for ${c.serial}`}>
-                  <Images size={16} aria-hidden="true" /> Photos
-                </AppButton>}
-                </div>
-                {requestId === c.id && <div className="sales-inline-review">
-                  <label htmlFor={`review-${c.id}`}>Reason for admin review</label>
-                  <Input.TextArea id={`review-${c.id}`} value={requestComment} onChange={(event) => setRequestComment(event.target.value)} rows={2} maxLength={2000} disabled={!!approvingId} />
-                  <Space><AppButton className="primary" loading={approvingId === c.id} disabled={!!approvingId || !requestComment.trim()} onClick={() => requestReviewFromList(c)}>Send Request</AppButton><AppButton disabled={!!approvingId} onClick={() => setRequestId(null)}>Cancel</AppButton></Space>
-                </div>}
-              </article>
+              </section>
             );
-          })}
+          }) : visible.map(renderCard)}
         </div>
-        {!visible.length && (
+        {!total && (
           <div className="empty">
             <Check size={22} />
             <strong>No Approvals Found</strong>
@@ -896,8 +972,8 @@ function SalesApprovals({ claims, onClaimSaved, session }) {
         )}
         <AppPagination
           page={page}
-          total={filtered.length}
-          pageSize={pageSize}
+          total={total}
+          pageSize={pageLimit}
           onChange={setPage}
         />
       </section>
@@ -1369,21 +1445,12 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
           )}
           <div className="claims-filter-actions">
             <span>View</span>
-            <Segmented
-              className="claim-view-options"
-              aria-label="Claim View"
-              value={groupMode ? "grouped" : "list"}
-              options={[
-                { value: "list", label: "List" },
-                { value: "grouped", label: "By Company & Branch" },
-              ]}
-              onChange={(viewMode) => {
-                if (viewMode === "list" && !claimSortOptions.some(option => option.value === sort)) {
-                  setSort("desc");
-                }
-                setGroupMode(viewMode === "grouped");
-              }}
-            />
+            <ClaimViewSwitch grouped={groupMode} onChange={(grouped) => {
+              if (!grouped && !claimSortOptions.some(option => option.value === sort)) {
+                setSort("desc");
+              }
+              setGroupMode(grouped);
+            }} />
             <span>Sort</span>
             <Select className="claims-date-sort" value={sort} onChange={setSort}
               aria-label="Sort Claims" options={groupMode ? groupSortOptions : claimSortOptions} />
@@ -1408,20 +1475,8 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
             const selected = bulkEnabled ? group.claims.filter(c => selectedIds.includes(c.id)).length : 0;
             return (
               <section className="claim-company-group" key={group.key}>
-                <button type="button" className="claim-company-heading" aria-expanded={expanded}
-                  aria-controls={expanded ? groupId : undefined}
-                  onClick={() => setExpandedGroupKeys(current => expanded ? current.filter(key => key !== group.key) : [...current, group.key])}>
-                  <ChevronDown size={18} aria-hidden="true" className={expanded ? "expanded" : ""} />
-                  <span className="claim-company-name">
-                    {group.company}
-                    <small className={group.branch ? undefined : "claim-branch-missing"}>
-                      {group.branch || "No Branch Listed"}
-                    </small>
-                  </span>
-                  <span className="claim-company-meta">
-                    <strong>{selected > 0 && `${selected} selected · `}{group.claims.length} {group.claims.length === 1 ? "case" : "cases"}</strong>
-                  </span>
-                </button>
+                <ClaimGroupHeading group={group} expanded={expanded} groupId={groupId} selected={selected}
+                  onToggle={() => setExpandedGroupKeys(current => expanded ? current.filter(key => key !== group.key) : [...current, group.key])} />
                 {expanded && <div id={groupId} className="claim-company-cases">
                   {bulkEnabled && <div className="claim-select-group">{selectCases(group.claims, "Select Group")}</div>}
                   {group.claims.slice((groupPage - 1) * pageSize, groupPage * pageSize).map(renderClaimCard)}
