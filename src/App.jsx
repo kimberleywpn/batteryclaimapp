@@ -1337,6 +1337,12 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
         <div>
           <div className="stage-title">{stageLabel(c.status)}</div>
           <div className="stage-next">{stageDetail(c, view)}</div>
+          {view === "admin" && subfilter === "review" && c.approval?.comments?.trim() && (
+            <div className="sales-review-comment">
+              <strong>Sales Review Comments</strong>
+              <span>{c.approval.comments}</span>
+            </div>
+          )}
           {settlementView && <>
             <div className="stage-next">Result: {shown(c.admin?.result)}</div>
             <div className="stage-next">Settle Date: {shown(c.admin?.settleDate)} · WAN: {shown(c.admin?.wanNo)}</div>

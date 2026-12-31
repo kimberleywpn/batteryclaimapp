@@ -33,6 +33,16 @@
   max-width: 100%;
 }
 .claim-select-group { padding: 6px 16px; border-bottom: 1px solid var(--line); }
+.sales-review-comment {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  font-size: .78rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sales-review-comment strong { color: var(--blue-dark); font-size: .74rem; }
+.sales-review-comment span { white-space: pre-wrap; }
 .claim-company-heading:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 
 .claim-group-summary {
