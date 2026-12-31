@@ -1,0 +1,114 @@
+.autocount-modal .ant-modal-body {
+  max-height: calc(100dvh - 190px);
+  overflow-y: auto;
+}
+.autocount-copy { display: grid; gap: 12px; min-width: 0; }
+.autocount-copy > * { min-width: 0; max-width: 100%; }
+.autocount-copy p { margin: 0; font-size: .82rem; line-height: 1.45; }
+.autocount-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.autocount-summary { min-width: 0; display: grid; gap: 3px; }
+.autocount-summary strong { color: var(--ink); font-size: .88rem; overflow-wrap: anywhere; }
+.autocount-summary > p { color: var(--muted); }
+.autocount-section { margin: 0; padding: 0; border: 0; min-width: 0; }
+.autocount-section > legend,
+.autocount-section-heading {
+  float: none;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 0 0 7px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--blue-dark);
+  font-size: .83rem;
+  font-weight: 600;
+}
+.autocount-section-heading { display: flex; align-items: baseline; gap: 7px; }
+.autocount-section-heading > span { color: var(--muted); font-size: .75rem; font-weight: 400; }
+.autocount-remark { grid-column: span 2; }
+.autocount-hint { font-size: .75rem; line-height: 1.4; color: var(--muted); }
+.autocount-item-section { min-width: 0; }
+.autocount-modal .ant-modal-footer { padding-top: 12px; border-top: 1px solid var(--line); }
+.autocount-modal .ant-btn { touch-action: manipulation; }
+.autocount-copy :is(input,textarea,button):focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.autocount-copy .autocount-instruction { color: var(--muted); font-size: .78rem; }
+.autocount-header-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+.autocount-header-field { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.autocount-header-field > span { font-size: .8rem; font-weight: 600; }
+.autocount-header-field > .ant-input {
+  height: 38px;
+  border-color: #cbd7db;
+  border-radius: 5px;
+}
+.autocount-copy .ant-input { text-transform: none; }
+.autocount-reference { display: flex; align-items: flex-end; gap: 7px; min-width: 0; }
+.autocount-reference > label { flex: 1; }
+.autocount-reference > button { flex: none; height: 38px; }
+.autocount-copy .ant-table-wrapper {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.autocount-copy .ant-table-cell {
+  vertical-align: top;
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+.autocount-items textarea.ant-input { overflow-wrap: anywhere; resize: none; line-height: 1.5; }
+.autocount-items .ant-table-thead > tr:first-child > th { color: var(--blue-dark); }
+.autocount-items .ant-table-thead > tr:last-child > th { font-weight: 500; }
+.autocount-items .ant-table-tbody > tr > td { padding-top: 10px; padding-bottom: 10px; }
+.autocount-items table { width: 100%; }
+.autocount-copy .ant-table-thead > tr > th {
+  background: #f2f6f7;
+  color: #516168;
+  font-size: .75rem;
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .autocount-header-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .autocount-items .ant-table-thead,
+  .autocount-items colgroup { display: none; }
+  .autocount-items table,
+  .autocount-items .ant-table-tbody { display: block; width: 100%; }
+  .autocount-items .ant-table-tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    border-bottom: 1px solid var(--line);
+  }
+  .autocount-items .ant-table-tbody > tr > td {
+    display: block;
+    min-width: 0;
+    width: auto !important;
+    border-bottom: 0;
+  }
+  .autocount-items td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 5px;
+    color: var(--muted);
+    font-size: .75rem;
+    font-weight: 600;
+  }
+}
+@media (max-width: 480px) {
+  .autocount-header-grid { grid-template-columns: minmax(0, 1fr); }
+  .autocount-remark { grid-column: auto; }
+}
+
+@media (pointer: coarse) {
+  .autocount-modal .ant-btn,
+  .autocount-modal .ant-picker,
+  .autocount-header-field > .ant-input { min-height: 44px; }
+  .autocount-modal :is(input,textarea) { font-size: 16px; }
+}

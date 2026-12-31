@@ -60,6 +60,8 @@ import { additionalMetrics, formatDisplayDate, shown, stageLabel, titleCase } fr
 import { groupClaimsByCompanyBranch, groupKeyForClaim, sortClaims, claimSortOptions, groupSortOptions } from "./utils/claimGrouping";
 import "./features/ClaimGrouping.css";
 
+import AutoCountCopy from "./features/AutoCountCopy";
+
 const ManagementDashboard = lazy(() => import("./features/ManagementDashboard"));
 const ReportPanel = lazy(() => import("./features/ReportPanel"));
 const BatteryStock = lazy(() => import("./features/BatteryStock"));
@@ -1147,6 +1149,19 @@ function progressFilters(view) {
 }
 
 function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
+  const [autoCountClaims, setAutoCountClaims] = useState(null);
+  function openAutoCount(items) {
+    const approved = items.filter(claim => claim.approval?.decision === "approved" && claim.status !== "cancelled");
+    if (!approved.length) {
+      message.warning("Select approved cases to copy.");
+      return;
+    }
+    if (new Set(approved.map(groupKeyForClaim)).size > 1) {
+      message.warning("Select cases from one company and branch for each Delivery Order.");
+      return;
+    }
+    setAutoCountClaims(approved);
+  }
   const [query, setQuery] = useState("");
   const [overviewFilter, setOverviewFilter] = useState(null);
   const [view, setView] = useState("all");
@@ -1374,6 +1389,9 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
           {settlementView && canManage && <Popconfirm placement="topLeft" title={`Complete ${c.serial}?`} okText="Complete" disabled={completionBusy || completionMissing(c).length > 0} onConfirm={() => completeCases([c])}>
             <AppButton className="primary" disabled={completionBusy || completionMissing(c).length > 0}>Complete</AppButton>
           </Popconfirm>}
+          {canManage && c.approval?.decision === "approved" && (
+            <AppButton className="secondary" onClick={() => openAutoCount([c])}>Copy for AutoCount</AppButton>
+          )}
         </div>
       )}
     </article>
@@ -1463,6 +1481,8 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
           </div>
         </div>
         {bulkEnabled && <div className="bulk-receive-bar">
+          {settlementView && <AppButton className="secondary" disabled={!selectedIds.length}
+            onClick={() => openAutoCount(claims.filter(claim => selectedIds.includes(claim.id)))}>Copy for AutoCount</AppButton>}
           {!groupMode && selectCases(visible, "Select This Page")}
           <span aria-live="polite">{selectedIds.length.toLocaleString()} selected</span>
           {groupMode && !!selectedIds.length && <AppButton disabled={completionBusy || bulkBusy} onClick={() => setSelectedIds([])}>Clear Selection</AppButton>}
@@ -1510,6 +1530,7 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
           onChange={setPage}
         />
       </section>
+      {autoCountClaims && <AutoCountCopy claims={autoCountClaims} onClose={() => setAutoCountClaims(null)} />}
       <Modal title={completionResult ? "Completion Results" : "Complete Selected Cases"} open={completionOpen} okText="Complete Ready Cases" cancelText={completionResult ? "Close" : "Back"} confirmLoading={completionBusy} okButtonProps={{ disabled: completionBusy || !claims.some((claim) => selectedIds.includes(claim.id) && claim.status === "settlement" && !completionMissing(claim).length), style: completionResult ? { display: "none" } : undefined }} cancelButtonProps={{ disabled: completionBusy }} closable={!completionBusy} mask={{ closable: !completionBusy }} onCancel={() => !completionBusy && setCompletionOpen(false)} onOk={() => completeCases(claims.filter((claim) => selectedIds.includes(claim.id)))}>
         {!completionResult && <p>{claims.filter((claim) => selectedIds.includes(claim.id) && claim.status === "settlement" && !completionMissing(claim).length).length} ready to complete. Cases with missing details will remain pending.</p>}
         {!completionResult && claims.filter((claim) => selectedIds.includes(claim.id) && completionMissing(claim).length).map((claim) => <div key={claim.id}>{claim.serial}: Missing {completionMissing(claim).join(", ")}</div>)}
