@@ -453,6 +453,11 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
   const [formApi] = Form.useForm();
   const [busy, setBusy] = useState(false);
   const [attachmentLoading, setAttachmentLoading] = useState(true);
+  const [attachmentsReady, setAttachmentsReady] = useState(false);
+  const [attachmentLoadError, setAttachmentLoadError] = useState("");
+  const [attachmentReload, setAttachmentReload] = useState(0);
+  const [attachmentsPreparing, setAttachmentsPreparing] = useState(0);
+  const attachmentTasks = useRef(0);
   const [attachments, setAttachments] = useState([]);
   const [previewImage, setPreviewImage] = useState("");
   const [wanLookupLoading, setWanLookupLoading] = useState(false);
@@ -489,12 +494,19 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
   }, [formApi, replacementItemExcluded]);
   useEffect(() => {
     let active = true;
+    setAttachmentLoading(true);
+    setAttachmentsReady(false);
+    setAttachmentLoadError("");
     api(`/api/claims/${claim.id}/attachments`)
-      .then((result) => active && setAttachments(result.attachments || []))
-      .catch((err) => active && setError(err.message))
+      .then((result) => {
+        if (!active) return;
+        setAttachments(result.attachments || []);
+        setAttachmentsReady(true);
+      })
+      .catch((err) => active && setAttachmentLoadError(err.message))
       .finally(() => active && setAttachmentLoading(false));
     return () => { active = false; };
-  }, [claim.id]);
+  }, [claim.id, attachmentReload]);
   const approvalStatus =
     claim.approval?.decision === "approved"
       ? "Approved"
@@ -550,6 +562,14 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
     }
     if (attachmentLoading) {
       setError("Wait For Supporting Documents To Finish Loading.");
+      return;
+    }
+    if (!attachmentsReady) {
+      setError("Reload Supporting Documents Before Saving. Your Existing Files Have Not Been Changed.");
+      return;
+    }
+    if (attachmentTasks.current > 0) {
+      setError("Wait For Supporting Documents To Finish Processing.");
       return;
     }
     const data = formApi.getFieldsValue(true);
@@ -614,10 +634,13 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
     </Form.Item>
   );
   async function addAttachments(fileList) {
+    if (!attachmentsReady || busy) return;
     setError("");
     const available = 8 - attachments.length;
     const selected = [...fileList].slice(0, available);
     if (selected.length < fileList.length) setError("Maximum 8 Attachments Per Case.");
+    attachmentTasks.current += 1;
+    setAttachmentsPreparing(attachmentTasks.current);
     try {
       const added = await Promise.all(selected.map(fileAsAdminAttachment));
       const valid = added.filter((file) => file.size <= 5 * 1024 * 1024);
@@ -633,6 +656,9 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
       });
     } catch (err) {
       setError(err.message);
+    } finally {
+      attachmentTasks.current -= 1;
+      setAttachmentsPreparing(attachmentTasks.current);
     }
   }
   const attachmentFileList = attachments.map((file) => ({
@@ -706,7 +732,7 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
               <AppButton
                 type="button"
                 className="primary"
-                disabled={busy || attachmentLoading}
+                disabled={busy || !attachmentsReady || attachmentsPreparing > 0}
                 onClick={() => save("submit")}
               >
                 Send For Approval
@@ -885,13 +911,21 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
             }}
           >
             {!readOnly && attachments.length < 8 && (
-              <AppButton type="button" className="ant-upload-trigger" disabled={attachmentLoading || busy}>
+              <AppButton type="button" className="ant-upload-trigger" disabled={!attachmentsReady || attachmentsPreparing > 0 || busy}>
                 <Plus size={18} />
                 <span>Upload</span>
               </AppButton>
             )}
           </AntUpload>
         </section>
+        {attachmentLoadError && (
+          <Alert className="app-alert" type="error" showIcon
+            title="Supporting Documents Could Not Be Loaded. Saving Is Paused To Protect Existing Files."
+            description={attachmentLoadError}
+            action={<AppButton onClick={() => setAttachmentReload((value) => value + 1)} disabled={attachmentLoading}>Retry</AppButton>}
+          />
+        )}
+        {attachmentsPreparing > 0 && <div role="status">Preparing Supporting Documents...</div>}
         {error && (
           <Alert className="app-alert" type="error" showIcon message={error} />
         )}
@@ -903,7 +937,7 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
             <AppButton
               className="primary"
               loading={busy}
-              disabled={attachmentLoading}
+              disabled={!attachmentsReady || attachmentsPreparing > 0}
               onClick={() =>
                 save(
                   claim.status === "complete"
@@ -916,7 +950,7 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
             </AppButton>
           )}
           {!readOnly && nextClaim && (
-            <AppButton className="secondary" loading={busy} disabled={attachmentLoading} title={`Save and open ${nextClaim.serial}`} onClick={() => save("save-details", true)}>
+            <AppButton className="secondary" loading={busy} disabled={!attachmentsReady || attachmentsPreparing > 0} title={`Save and open ${nextClaim.serial}`} onClick={() => save("save-details", true)}>
               Save &amp; Next
             </AppButton>
           )}
@@ -924,7 +958,7 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
             <AppButton
               className="primary"
               loading={busy}
-              disabled={attachmentLoading}
+              disabled={!attachmentsReady || attachmentsPreparing > 0}
               onClick={() => save("complete")}
             >
               Complete Claim
@@ -1096,6 +1130,11 @@ export function WarehouseData({ claim, onClose, onSaved }) {
   initialValues.postResult ||= claim.warehouse?.result || "";
   const [formApi] = Form.useForm();
   const [photos, setPhotos] = useState({ battery: [], test: [] });
+  const [photosReady, setPhotosReady] = useState(false);
+  const [photoLoadError, setPhotoLoadError] = useState("");
+  const [photoReload, setPhotoReload] = useState(0);
+  const [photosPreparing, setPhotosPreparing] = useState(0);
+  const photoTasks = useRef(0);
   const [previewImage, setPreviewImage] = useState("");
   const [ocrReview, setOcrReview] = useState(null);
   const [ocrTest, setOcrTest] = useState("first");
@@ -1105,6 +1144,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
   const headingRef = useRef(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
+  const photoSaveBlocked = busy || !photosReady || photosPreparing > 0 || ocrBusy;
   useLayoutEffect(() => {
     if (window.matchMedia("(max-width: 767px)").matches) {
       headingRef.current?.focus({ preventScroll: true });
@@ -1112,18 +1152,23 @@ export function WarehouseData({ claim, onClose, onSaved }) {
   }, []);
   useEffect(() => {
     let active = true;
+    setPhotosReady(false);
+    setPhotoLoadError("");
     api(`/api/claims/${claim.id}/photos`)
       .then((files) => {
-        if (active)
+        if (active) {
           setPhotos({ battery: files.battery || [], test: files.test || [] });
+          setPhotosReady(true);
+        }
       })
-      .catch((err) => active && setError(err.message))
+      .catch((err) => active && setPhotoLoadError(err.message))
       .finally(() => active && setBusy(false));
     return () => {
       active = false;
     };
-  }, [claim.id]);
+  }, [claim.id, photoReload]);
   async function addPhotos(kind, fileList) {
+    if (!photosReady || busy) return;
     setError("");
     const limit = maxPhotosFor(kind);
     const files = [...fileList].filter((file) =>
@@ -1137,6 +1182,8 @@ export function WarehouseData({ claim, onClose, onSaved }) {
       setError(`Add up to ${limit} ${kind === "test" ? "test result" : "battery"} photos.`);
       return;
     }
+    photoTasks.current += 1;
+    setPhotosPreparing(photoTasks.current);
     try {
       const compressed = await Promise.all(files.map((file) => compressImageFile(file, 1600, 0.82, isAndroid)));
       const valid = compressed.filter(
@@ -1151,6 +1198,9 @@ export function WarehouseData({ claim, onClose, onSaved }) {
       }));
     } catch (err) {
       setError(err.message);
+    } finally {
+      photoTasks.current -= 1;
+      setPhotosPreparing(photoTasks.current);
     }
   }
   function removePhoto(kind, id) {
@@ -1170,6 +1220,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
   }
   async function scanTestSheet(file) {
     if (!file) return;
+    if (!photosReady || busy || photoTasks.current > 0) return;
     if (!file.type.startsWith("image/")) {
       setError("Choose an image of the test sheet.");
       return;
@@ -1233,6 +1284,15 @@ export function WarehouseData({ claim, onClose, onSaved }) {
     message.success("Test Sheet Applied");
   }
   async function submit() {
+    if (!photosReady) {
+      setError("Reload Photos Before Saving. Your Existing Photos Have Not Been Changed.");
+      return;
+    }
+    if (photoTasks.current > 0 || ocrBusy) {
+      setError("Wait For Photos To Finish Processing.");
+      return;
+    }
+    if (busy) return;
     setBusy(true);
     setError("");
     const data = formApi.getFieldsValue(true);
@@ -1308,7 +1368,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
             removePhoto(kind, file.uid);
             return false;
           }}
-        >{!isAndroid && fileList.length < limit ? <AppButton className="ant-upload-trigger" type="button" disabled={busy}><Plus size={18} /><span>Upload</span></AppButton> : null}</AntUpload>
+        >{!isAndroid && fileList.length < limit ? <AppButton className="ant-upload-trigger" type="button" disabled={photoSaveBlocked}><Plus size={18} /><span>Upload</span></AppButton> : null}</AntUpload>
         {isAndroid && fileList.length < limit && <>
           <input
             ref={(input) => { photoPickerInputs.current[kind] = input; }}
@@ -1320,7 +1380,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
               event.target.value = "";
             }}
           />
-          <AppButton className="warehouse-upload-trigger" type="button" disabled={busy} aria-label={`Upload ${title}`} onClick={() => photoPickerInputs.current[kind]?.click()}><Plus size={18} /><span>Upload</span></AppButton>
+          <AppButton className="warehouse-upload-trigger" type="button" disabled={photoSaveBlocked} aria-label={`Upload ${title}`} onClick={() => photoPickerInputs.current[kind]?.click()}><Plus size={18} /><span>Upload</span></AppButton>
         </>}
         </div>
       </section>
@@ -1357,7 +1417,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
               type="button"
               className="warehouse-top-save"
               onClick={() => formApi.submit()}
-              disabled={busy}
+              disabled={photoSaveBlocked}
               loading={busy}
               title="Save Warehouse Data"
               aria-label="Save Warehouse Data"
@@ -1410,10 +1470,10 @@ export function WarehouseData({ claim, onClose, onSaved }) {
                     { value: "first", label: "First Test" },
                     { value: "second", label: "Second Test" },
                   ]}
-                  disabled={busy || ocrBusy}
+                  disabled={photoSaveBlocked}
                   aria-label="Select test stage"
                 />
-                <AppButton type="button" className="secondary" onClick={() => ocrInput.current?.click()} loading={ocrBusy} disabled={busy || ocrBusy || photos.test.length >= maxPhotosFor("test")}>
+                <AppButton type="button" className="secondary" onClick={() => ocrInput.current?.click()} loading={ocrBusy} disabled={photoSaveBlocked || photos.test.length >= maxPhotosFor("test")}>
                   {!ocrBusy && <Camera size={17} />}
                   Scan Test Sheet
                 </AppButton>
@@ -1463,6 +1523,14 @@ export function WarehouseData({ claim, onClose, onSaved }) {
               {photoGroup("Test Result Photos", "test")}
             </div>
           </div>
+          {photoLoadError && (
+            <Alert className="app-alert" type="error" showIcon
+              title="Photos Could Not Be Loaded. Saving Is Paused To Protect Existing Photos."
+              description={photoLoadError}
+              action={<AppButton onClick={() => setPhotoReload((value) => value + 1)}>Retry</AppButton>}
+            />
+          )}
+          {photosPreparing > 0 && <div role="status">Preparing Photos...</div>}
           {error && (
             <Alert
               className="app-alert"
@@ -1475,7 +1543,7 @@ export function WarehouseData({ claim, onClose, onSaved }) {
             <AppButton className="secondary" onClick={onClose}>
               Cancel
             </AppButton>
-            <AppButton className="primary" htmlType="submit" loading={busy}>
+            <AppButton className="primary" htmlType="submit" loading={busy} disabled={photoSaveBlocked}>
               {busy ? "Loading..." : "Save Warehouse Data"}
             </AppButton>
           </div>
