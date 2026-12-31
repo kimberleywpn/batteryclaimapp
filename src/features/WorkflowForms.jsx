@@ -8,6 +8,7 @@ import { completedMonthsBetween, shown, titleCase } from "../utils/claimFormatti
 import { AttachmentLinkEditor, RemarksContent } from "../components/RemarkLinks";
 import { attachmentLinkRows, attachmentLinksMaxLength, remarksMaxLength } from "../utils/remarkLinks";
 import { stockTypeLabel, stockTypeOptions } from "../utils/stockGrouping";
+import WarrantyLookup from "./WarrantyLookup";
 
 const isAndroid = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
 
@@ -715,6 +716,7 @@ export function AdminProcess({ claim, onClose, onSaved, nextClaim, onNext, readO
         </fieldset>
         <fieldset className="admin-section">
           <legend>Settlement</legend>
+          <WarrantyLookup claim={claim} />
           {!readOnly && (
             <div className="settlement-lookup-action">
               <AppButton

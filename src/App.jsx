@@ -61,6 +61,7 @@ import { groupClaimsByCompanyBranch, groupKeyForClaim, sortClaims, claimSortOpti
 import "./features/ClaimGrouping.css";
 
 import AutoCountCopy from "./features/AutoCountCopy";
+import WarrantyLookup from "./features/WarrantyLookup";
 
 const ManagementDashboard = lazy(() => import("./features/ManagementDashboard"));
 const ReportPanel = lazy(() => import("./features/ReportPanel"));
@@ -636,6 +637,7 @@ function CasePreview({ claim, onClose, onEdit, onCancelClaim, onDelete }) {
             ]}
           />
         </div>
+        <WarrantyLookup claim={claim} />
         <CasePhotos claimId={claim.id} />
         <CaseHistory claimId={claim.id} />
       </section>
@@ -1150,6 +1152,7 @@ function progressFilters(view) {
 
 function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
   const [autoCountClaims, setAutoCountClaims] = useState(null);
+  const [warrantyLookupOpen, setWarrantyLookupOpen] = useState(false);
   function openAutoCount(items) {
     const approved = items.filter(claim => claim.approval?.decision === "approved" && claim.status !== "cancelled");
     if (!approved.length) {
@@ -1399,6 +1402,9 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
   return (
     <>
       <div className="top-actions">
+        <AppButton className="secondary" icon={<SearchIcon size={17} />} onClick={() => setWarrantyLookupOpen(true)}>
+          Warranty Lookup
+        </AppButton>
         <AppButton
           className="secondary"
           icon={<FileText size={17} />}
@@ -1531,6 +1537,10 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
         />
       </section>
       {autoCountClaims && <AutoCountCopy claims={autoCountClaims} onClose={() => setAutoCountClaims(null)} />}
+      {warrantyLookupOpen && <Modal title="Warranty Lookup" open width={850} onCancel={() => setWarrantyLookupOpen(false)}
+        footer={<AppButton className="secondary" onClick={() => setWarrantyLookupOpen(false)}>Close</AppButton>}>
+        <WarrantyLookup />
+      </Modal>}
       <Modal title={completionResult ? "Completion Results" : "Complete Selected Cases"} open={completionOpen} okText="Complete Ready Cases" cancelText={completionResult ? "Close" : "Back"} confirmLoading={completionBusy} okButtonProps={{ disabled: completionBusy || !claims.some((claim) => selectedIds.includes(claim.id) && claim.status === "settlement" && !completionMissing(claim).length), style: completionResult ? { display: "none" } : undefined }} cancelButtonProps={{ disabled: completionBusy }} closable={!completionBusy} mask={{ closable: !completionBusy }} onCancel={() => !completionBusy && setCompletionOpen(false)} onOk={() => completeCases(claims.filter((claim) => selectedIds.includes(claim.id)))}>
         {!completionResult && <p>{claims.filter((claim) => selectedIds.includes(claim.id) && claim.status === "settlement" && !completionMissing(claim).length).length} ready to complete. Cases with missing details will remain pending.</p>}
         {!completionResult && claims.filter((claim) => selectedIds.includes(claim.id) && completionMissing(claim).length).map((claim) => <div key={claim.id}>{claim.serial}: Missing {completionMissing(claim).join(", ")}</div>)}

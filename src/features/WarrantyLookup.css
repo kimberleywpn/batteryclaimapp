@@ -1,0 +1,21 @@
+.warranty-lookup { display: grid; gap: 10px; padding: 14px 0; border-block: 1px solid var(--line); min-width: 0; }
+.warranty-lookup-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.warranty-lookup h3, .warranty-lookup p { margin: 0; }
+.warranty-lookup h3 { font-size: .9rem; color: var(--blue-dark); }
+.warranty-lookup p { font-size: .82rem; }
+.warranty-standalone { border: 0; padding: 0; }
+.warranty-search { display: grid; gap: 8px; }
+.warranty-search > label { font-size: .82rem; font-weight: 600; }
+.warranty-search-controls { display: flex; gap: 8px; }
+.warranty-search-controls > .ant-input-affix-wrapper { min-width: 0; }
+.warranty-search-controls > .ant-btn { flex: none; }
+.warranty-hint { color: var(--muted); }
+.warranty-error { color: #a61d24; }
+.warranty-found { color: #237804; font-weight: 600; }
+.warranty-record { border: 1px solid var(--line); border-radius: 5px; padding: 12px; font-size: .82rem; }
+.warranty-record dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px 14px; margin: 12px 0; }
+.warranty-record dt { font-size: .76rem; color: var(--muted); }
+.warranty-record dd { margin: 3px 0 0; overflow-wrap: anywhere; }
+.warranty-record a { display: block; width: fit-content; margin-top: 6px; }
+@media(max-width:700px) { .warranty-record dl { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width:480px) { .warranty-record dl { grid-template-columns: minmax(0,1fr); } }
