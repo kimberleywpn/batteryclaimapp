@@ -54,3 +54,44 @@ test('rejects missing config and invalid serials without calling WordPress', asy
   await assert.rejects(createWarrantyLookup({}, request)('Q001619'), /not configured/);
   await assert.rejects(createWarrantyLookup(config, request)('<invalid>'), /valid battery serial/);
 });
+
+test('partial search requires four characters before contacting WordPress', async () => {
+  await assert.rejects(createWarrantyLookup(config, () => assert.fail('No request expected'))('619', { partial: true }), /at least 4/);
+});
+
+test('partial results put older exact matches first, deduplicate and cap output at twenty', async () => {
+  const calls = [];
+  const lookup = createWarrantyLookup(config, async url => {
+    const search = JSON.parse(url.searchParams.get('search')).field_filters[0];
+    calls.push(search.operator);
+    const id = url.pathname.includes('/13/') ? '13' : '14';
+    if (id === '14') return json({ total_count: 0, entries: [] });
+    if (search.operator === '=') return json({ total_count: 1, entries: [
+      { id: 'old-exact', form_id: '13', '51': '1619', date_created: '2020-01-01 00:00:00' }] });
+    assert.equal(url.searchParams.get('paging[page_size]'), '21');
+    return json({ total_count: 30, entries: Array.from({ length: 21 }, (_,i) => ({
+      id: String(i), form_id: '13', '51': `Q1619${i}`, date_created: '2026-01-01 00:00:00' })) });
+  });
+  const result = await lookup('1619', { partial: true });
+  assert.equal(result.partial, true);
+  assert.equal(result.records.length, 20);
+  assert.equal(result.records[0].entryId, 'old-exact');
+  assert.equal(result.records[0].exactMatch, true);
+  assert.equal(result.hasMore, true);
+  assert.equal(calls.length, 4);
+});
+
+test('partial matches remain candidates and duplicate exact entries appear once', async () => {
+  const lookup = createWarrantyLookup(config, async url => {
+    const id = url.pathname.includes('/13/') ? '13' : '14';
+    const exact = JSON.parse(url.searchParams.get('search')).field_filters[0].operator === '=';
+    const entries = id === '14' ? [] : [{ id: '1', form_id: '13', '51': 'Q001619' },
+      ...(!exact ? [{ id: '2', form_id: '13', '51': 'Q0016190' }, { id: '3', form_id: '13', '51': 'UNRELATED' }] : [])];
+    return json({ total_count: entries.length, entries });
+  });
+  const result = await lookup('Q001619', { partial: true });
+  assert.equal(result.records.length, 2);
+  assert.equal(result.records[0].exactMatch, true);
+  assert.equal(result.records[1].exactMatch, false);
+  assert.equal(result.hasMore, false);
+});

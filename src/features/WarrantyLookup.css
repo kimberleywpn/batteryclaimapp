@@ -3,9 +3,23 @@
 .warranty-lookup h3, .warranty-lookup p { margin: 0; }
 .warranty-lookup h3 { font-size: .9rem; color: var(--blue-dark); }
 .warranty-lookup p { font-size: .82rem; }
-.warranty-standalone { border: 0; padding: 0; }
+.warranty-standalone { border: 0; padding: 0 4px 0 0; max-height: calc(100dvh - 240px); overflow-y: auto; }
 .warranty-search { display: grid; gap: 8px; }
 .warranty-search > label { font-size: .82rem; font-weight: 600; }
+.warranty-candidates { border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.warranty-candidate-item { border-bottom: 1px solid var(--line); }
+.warranty-candidate-item:last-child { border-bottom: 0; }
+.warranty-candidate-item .warranty-record { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: #f8fafb; }
+.warranty-candidate { display: grid; grid-template-columns: 1fr 1.1fr 1.7fr auto; gap: 12px; align-items: center; width: 100%; padding: 11px 12px; background: #fff; border: 0; border-bottom: 1px solid var(--line); color: var(--ink); font: inherit; font-size: .82rem; text-align: left; cursor: pointer; }
+.warranty-candidate:last-child { border-bottom: 0; }
+.warranty-candidate > span { min-width: 0; overflow-wrap: anywhere; }
+.warranty-candidate small { display: block; margin-top: 3px; color: var(--muted); font-size: .75rem; }
+.warranty-candidate:hover, .warranty-candidate[aria-expanded="true"] { background: #f2f7f8; }
+.warranty-candidate:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.warranty-candidate-action { display: flex; align-items: center; gap: 5px; color: var(--blue-dark); font-size: .76rem; }
+.warranty-candidate-action svg { flex: none; }
+.warranty-candidate-action svg.expanded { transform: rotate(180deg); }
+.warranty-candidates-note { font-weight: 600; }
 .warranty-search-controls { display: flex; gap: 8px; }
 .warranty-search-controls > .ant-input-affix-wrapper { min-width: 0; }
 .warranty-search-controls > .ant-btn { flex: none; }
@@ -18,4 +32,5 @@
 .warranty-record dd { margin: 3px 0 0; overflow-wrap: anywhere; }
 .warranty-record a { display: block; width: fit-content; margin-top: 6px; }
 @media(max-width:700px) { .warranty-record dl { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) { .warranty-candidate { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px 12px; } }
 @media(max-width:480px) { .warranty-record dl { grid-template-columns: minmax(0,1fr); } }
