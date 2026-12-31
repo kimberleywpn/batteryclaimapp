@@ -43,7 +43,7 @@ export function createAutoCountRow(claim) {
   };
 }
 
-function richText(value) {
+export function richText(value) {
   const text = String(value || "").replace(/\r\n?/g, "\n");
   if (!text) return "";
   let escaped = "";
@@ -60,7 +60,7 @@ function richText(value) {
   return "{\\rtf1\\ansi\\uc1 " + escaped + "}";
 }
 
-function clipboardCell(value) {
+export function clipboardCell(value) {
   const text = String(value ?? "");
   return /[\t\r\n"]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
@@ -111,16 +111,21 @@ export function createAutoCountHeader(claims, today) {
   };
 }
 
-export function autoCountDocumentClipboard(header, rows) {
-  const date = String(header.Date || "");
+export function autoCountDateSerial(value) {
+  const date = String(value || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Enter a valid document date.");
   const milliseconds = Date.parse(date + "T00:00:00Z");
   if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString().slice(0, 10) !== date) {
     throw new Error("Enter a valid document date.");
   }
+  return milliseconds / 86400000 + 25569;
+}
+
+export function autoCountDocumentClipboard(header, rows) {
+  const dateSerial = autoCountDateSerial(header.Date);
   // Excel date serial, matching the Date value in the user's export.
   const master = autoCountHeaderFields.map(field => [
-    field, field === "Date" ? milliseconds / 86400000 + 25569 : header[field] ?? "",
+    field, field === "Date" ? dateSerial : header[field] ?? "",
   ].map(clipboardCell).join("\t")).join("\r\n");
   return "AutoCount Accounting Delivery Order\r\n\r\n" + master + "\r\n" + autoCountClipboard(rows);
 }

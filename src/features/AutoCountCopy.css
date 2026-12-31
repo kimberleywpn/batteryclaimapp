@@ -15,6 +15,13 @@
 .autocount-summary { min-width: 0; display: grid; gap: 3px; }
 .autocount-summary strong { color: var(--ink); font-size: .88rem; overflow-wrap: anywhere; }
 .autocount-summary > p { color: var(--muted); }
+.autocount-document-type { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.autocount-document-type > label { font-size: .8rem; font-weight: 600; }
+.autocount-document-type .ant-select { width: 190px; }
+.autocount-credit-total { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: .82rem; }
+.autocount-credit-total > span { color: var(--muted); }
+.autocount-credit-total > strong { color: var(--blue-dark); }
+.autocount-items .ant-input-number { width: 100%; min-width: 0; }
 .autocount-section { margin: 0; padding: 0; border: 0; min-width: 0; }
 .autocount-section > legend,
 .autocount-section-heading {
