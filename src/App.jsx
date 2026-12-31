@@ -1487,14 +1487,16 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
           </div>
         </div>
         {bulkEnabled && <div className="bulk-receive-bar">
-          {settlementView && <AppButton className="secondary" disabled={!selectedIds.length}
-            onClick={() => openAutoCount(claims.filter(claim => selectedIds.includes(claim.id)))}>Copy for AutoCount</AppButton>}
           {!groupMode && selectCases(visible, "Select This Page")}
           <span aria-live="polite">{selectedIds.length.toLocaleString()} selected</span>
           {groupMode && !!selectedIds.length && <AppButton disabled={completionBusy || bulkBusy} onClick={() => setSelectedIds([])}>Clear Selection</AppButton>}
+          <div className="bulk-receive-actions">
+          {settlementView && <AppButton className="secondary" disabled={!selectedIds.length}
+            onClick={() => openAutoCount(claims.filter(claim => selectedIds.includes(claim.id)))}>Copy for AutoCount</AppButton>}
           {settlementView
-            ? <AppButton className="primary" disabled={completionBusy || !selectedIds.length} onClick={() => { setCompletionResult(null); setCompletionOpen(true); }}>Complete Selected</AppButton>
+            ? <AppButton className="primary" disabled={completionBusy || !selectedIds.length} onClick={() => { setCompletionResult(null); setCompletionOpen(true); }}>Complete</AppButton>
             : <AppButton className="primary" disabled={!selectedIds.length} onClick={() => { setBulkResult(null); setBulkOpen(true); }}>Mark As Received</AppButton>}
+          </div>
         </div>}
         {settlementView && completionResult?.errors.length > 0 && !completionOpen && <Alert type={completionResult.errors.length ? "warning" : "success"} showIcon message={`${completionResult.completed} completed`} description={completionResult.errors.map((error) => <div key={error}>{error}</div>)} />}
         {overviewFilter && <div className="overview-filter-bar"><strong>Showing: {overviewFilter.label}</strong><span>{filtered.length.toLocaleString()} cases</span><AppButton onClick={() => { setOverviewFilter(null); setPage(1); }}>Clear Filter</AppButton></div>}

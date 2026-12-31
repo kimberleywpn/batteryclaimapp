@@ -1,21 +1,25 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Input } from 'antd';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown, Printer, Search } from 'lucide-react';
 import { AppButton } from '../components/AppControls';
 import { api } from '../api';
 import { formatDisplayDate } from '../utils/claimFormatting';
+import { printWarrantyRegistration, warrantyRegistrationFields } from '../utils/warrantyPrint';
 import './WarrantyLookup.css';
 
 
 function RegistrationDetails({ record }) {
   return <article className="warranty-record">
       <strong>{record.formName} · Form {record.formId} · Entry {record.entryId}</strong>
-      <dl>{[['Serial Number', record.serial], ['Purchase Date', formatDisplayDate(record.purchaseDate)],
-        ['Submission Date', formatDisplayDate(record.registeredAt?.slice(0,10))], ['Battery Model',record.batteryModel],
-        ['Dealer / Shop',record.dealer], ['Car Model',record.carModel], ['Vehicle Number',record.vehicleNumber],
-        ['Mileage (km)',record.mileage], ['Car Production Year',record.productionYear]].filter(([,value]) => value !== '' && value != null && value !== 'Not Recorded').map(([label,value]) =>
+      <dl>{warrantyRegistrationFields(record).map(([label,value]) =>
         <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <div className="warranty-record-actions">
+      <div>
       {record.proofOfPurchase.map((url,index) => <a key={url} href={url} target="_blank" rel="noopener noreferrer">View Proof of Purchase{record.proofOfPurchase.length > 1 ? ` ${index+1}` : ''}</a>)}
+      </div>
+      <AppButton className="secondary" icon={<Printer size={15} aria-hidden="true" />}
+        onClick={() => printWarrantyRegistration(record)}>Print</AppButton>
+      </div>
     </article>;
 }
 

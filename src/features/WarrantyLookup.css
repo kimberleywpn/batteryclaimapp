@@ -31,6 +31,8 @@
 .warranty-record dt { font-size: .76rem; color: var(--muted); }
 .warranty-record dd { margin: 3px 0 0; overflow-wrap: anywhere; }
 .warranty-record a { display: block; width: fit-content; margin-top: 6px; }
+.warranty-record-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.warranty-record-actions > .ant-btn { margin-left: auto; }
 @media(max-width:700px) { .warranty-record dl { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media(max-width:600px) { .warranty-candidate { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px 12px; } }
 @media(max-width:480px) { .warranty-record dl { grid-template-columns: minmax(0,1fr); } }

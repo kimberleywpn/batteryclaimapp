@@ -116,3 +116,10 @@
   align-items: center;
   justify-content: center;
 }
+
+.bulk-receive-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.bulk-receive-actions .primary { margin-left: 0; }
+@media (width <= 600px) {
+  .bulk-receive-actions { width: 100%; }
+  .bulk-receive-actions .primary { width: auto; }
+}
