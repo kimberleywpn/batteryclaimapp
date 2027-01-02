@@ -48,7 +48,7 @@ export default function WarrantyLookup({ claim }) {
     <form className="warranty-search" onSubmit={event => { event.preventDefault(); lookup(); }}>
       <label htmlFor={inputId}>Battery Serial Number</label>
       <div className="warranty-search-controls">
-        <Input id={inputId} value={serialInput} placeholder="Serial number" autoComplete="off" maxLength={60}
+        <Input id={inputId} value={serialInput} placeholder="Enter minimum 4 digits serial number" autoComplete="off" maxLength={60}
           onChange={event => setSerialInput(event.target.value.toUpperCase())} allowClear />
         <AppButton className="primary" htmlType="submit" disabled={!validSerial} loading={busy} icon={<Search size={16} aria-hidden="true" />}>Search</AppButton>
       </div>

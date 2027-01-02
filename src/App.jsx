@@ -1403,7 +1403,7 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
     <>
       <div className="top-actions">
         <AppButton className="secondary" icon={<SearchIcon size={17} />} onClick={() => setWarrantyLookupOpen(true)}>
-          Warranty Lookup
+          Register Lookup
         </AppButton>
         <AppButton
           className="secondary"
@@ -1539,7 +1539,7 @@ function Claims({ claims, session, onClaimSaved, onClaimDeleted }) {
         />
       </section>
       {autoCountClaims && <AutoCountCopy claims={autoCountClaims} onClose={() => setAutoCountClaims(null)} />}
-      {warrantyLookupOpen && <Modal title="Warranty Lookup" open width={850} onCancel={() => setWarrantyLookupOpen(false)}
+      {warrantyLookupOpen && <Modal title="Register Lookup" open width={850} onCancel={() => setWarrantyLookupOpen(false)}
         footer={<AppButton className="secondary" onClick={() => setWarrantyLookupOpen(false)}>Close</AppButton>}>
         <WarrantyLookup />
       </Modal>}
