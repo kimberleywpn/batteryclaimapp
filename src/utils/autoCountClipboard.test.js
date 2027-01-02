@@ -32,6 +32,22 @@ test("blank new serials use the original sample columns", () => {
   assert.equal(autoCountClipboard([row]).split("\r\n")[0], autoCountColumns.join("\t"));
 });
 
+test("Delivery Order print and other Boolean flags use AutoCount text values in both copy modes", () => {
+  const claim = { id: "printable", itemCode: "BB00018", serial: "000123", debtorCode: "D1" };
+  const row = createAutoCountRow(claim);
+  const expected = { Transferable: "True", AddToSubTotal: "True", PrintOut: "True", UDF_Returnable: "False" };
+  const header = createAutoCountHeader([claim], "2027-01-02");
+  for (const text of [autoCountClipboard([row]), autoCountDocumentClipboard(header, [row])]) {
+    const book = XLSX.read(text, { type: "string", raw: true, FS: "\t" });
+    const values = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]], { header: 1, defval: "" });
+    const headerIndex = values.findIndex(cells => cells[0] === "ItemCode");
+    const cells = values[headerIndex + 1];
+    for (const [field, value] of Object.entries(expected)) assert.equal(cells[autoCountColumns.indexOf(field)], value, field);
+    assert.equal(cells[autoCountColumns.indexOf("Qty")], "1");
+    assert.equal(cells[autoCountColumns.indexOf("UnitPrice")], "0");
+  }
+});
+
 test("whole document matches the supplied header layout and retains all item rows", () => {
   const claims = [
     { id: "1", debtorCode: "30B/0034", customer: "BERMAZ", branchName: "SETIA ALAM",
