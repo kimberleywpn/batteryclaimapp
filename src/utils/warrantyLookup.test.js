@@ -95,3 +95,89 @@ test('partial matches remain candidates and duplicate exact entries appear once'
   assert.equal(result.records[1].exactMatch, false);
   assert.equal(result.hasMore, false);
 });
+
+
+test('combined search finds a car plate with spaces and never searches nonexistent plate fields', async () => {
+  const calls = [];
+  const lookup = createWarrantyLookup(config, async url => {
+    const search = JSON.parse(url.searchParams.get('search'));
+    const filters = search.field_filters;
+    calls.push({ id: url.pathname.includes('/13/') ? '13' : '14', filters });
+    if (filters[0].key !== '63') return json({ total_count: 0, entries: [] });
+    assert.ok(url.searchParams.get('_field_ids').split(',').includes('63'));
+    return json({ total_count: 1, entries: [{ id: 'plate-1', form_id: '13', '51': 'Q020544', '63': 'ABC 1234', '41': 'Private Contact' }] });
+  });
+  const result = await lookup('abc-1234', { partial: true, searchBy: 'all' });
+  assert.equal(result.records.length, 1);
+  assert.equal(result.records[0].serial, 'Q020544');
+  assert.equal(result.records[0].vehicleNumber, 'ABC 1234');
+  assert.equal(result.records[0].exactMatch, true);
+  assert.equal(result.records[0].matchType, 'plate');
+  assert.equal(calls.length, 6);
+  assert.ok(!calls.some(call => call.id === '14' && call.filters[0].key === '63'));
+  const exact = calls.find(call => call.filters[0].key === '63' && call.filters[0].operator === '=');
+  assert.equal(exact.filters.mode, 'any');
+  assert.deepEqual(Object.values(exact.filters).filter(value => typeof value === 'object').map(value => value.value).sort(), ['ABC 1234', 'ABC-1234', 'ABC1234']);
+  assert.ok(!JSON.stringify(result).includes('Private Contact'));
+});
+
+test('combined search still searches both serial fields and deduplicates a plate and serial match', async () => {
+  const lookup = createWarrantyLookup(config, async url => {
+    const id = url.pathname.includes('/13/') ? '13' : '14';
+    return json({ total_count: 1, entries: [{ id: 'same-id', form_id: id, '51': 'ABC1234', ...(id === '13' ? { '63': 'ABC-1234' } : {}) }] });
+  });
+  const result = await lookup('ABC1234', { partial: true, searchBy: 'all' });
+  assert.equal(result.records.length, 2);
+  assert.deepEqual(result.records.map(record => record.formId), ['13', '14']);
+  assert.ok(result.records.every(record => record.exactMatch));
+});
+
+test('older exact plate matches stay first and combined results are capped at twenty', async () => {
+  const lookup = createWarrantyLookup(config, async url => {
+    const filters = JSON.parse(url.searchParams.get('search')).field_filters;
+    if (filters[0].key !== '63') return json({ total_count: 0, entries: [] });
+    if (filters[0].operator === '=') return json({ total_count: 1, entries: [{ id: 'old-plate', form_id: '13', '51': 'OLD0001', '63': 'ABC 1234', date_created: '2020-01-01' }] });
+    return json({ total_count: 30, entries: Array.from({ length: 21 }, (_, index) => ({ id: `new-${index}`, form_id: '13', '51': `NEW${index}`, '63': `ABC1234${index}`, date_created: '2026-01-01' })) });
+  });
+  const result = await lookup('ABC1234', { partial: true, searchBy: 'all' });
+  assert.equal(result.records[0].entryId, 'old-plate');
+  assert.equal(result.records[0].matchType, 'plate');
+  assert.equal(result.records.length, 20);
+  assert.equal(result.hasMore, true);
+});
+
+test('plate partial search filters neighboring plates and advances pages without skipping entries', async () => {
+  const offsets = [];
+  const lookup = createWarrantyLookup(config, async url => {
+    const filters = JSON.parse(url.searchParams.get('search')).field_filters;
+    if (filters[0].key !== '63' || filters[0].operator === '=') return json({ total_count: 0, entries: [] });
+    const offset = Number(url.searchParams.get('paging[offset]')); offsets.push(offset);
+    return json({ total_count: 22, entries: offset === 0 ? Array.from({ length: 21 }, (_, index) => ({ id: `wrong-${index}`, form_id: '13', '51': 'OTHER', '63': '1234 ABC' }))
+      : [{ id: 'right', form_id: '13', '51': 'Q001619', '63': 'ABC 1234 X' }] });
+  });
+  const result = await lookup('ABC1234', { partial: true, searchBy: 'all' });
+  assert.deepEqual(offsets, [0, 21]);
+  assert.equal(result.records.length, 1);
+  assert.equal(result.records[0].entryId, 'right');
+  assert.equal(result.records[0].exactMatch, false);
+});
+
+test('combined search validates meaningful length and rejects unsafe input before requests', async () => {
+  const lookup = createWarrantyLookup(config, () => assert.fail('No request expected'));
+  for (const value of ['A 1-', '----', '12 3']) await assert.rejects(lookup(value, { partial: true, searchBy: 'all' }), /at least 4|valid battery/);
+  await assert.rejects(lookup('<script>', { partial: true, searchBy: 'all' }), /valid battery/);
+  await assert.rejects(lookup('ABC1234', { partial: true, searchBy: 'unknown' }), /valid registration/);
+});
+
+test('failure of plate search preserves available serial results and reports incomplete search', async () => {
+  const lookup = createWarrantyLookup(config, async url => {
+    const filters = JSON.parse(url.searchParams.get('search')).field_filters;
+    if (filters[0].key === '63') return { ok: false, status: 403 };
+    return json({ total_count: 1, entries: [{ id: 'found', form_id: url.pathname.includes('/13/') ? '13' : '14', '51': 'Q001619' }] });
+  });
+  const result = await lookup('Q001619', { partial: true, searchBy: 'all' });
+  assert.equal(result.status, 'found');
+  assert.equal(result.records.length, 2);
+  assert.equal(result.unavailableForms.length, 1);
+  assert.equal(result.unavailableForms[0].searchField, 'plate');
+});

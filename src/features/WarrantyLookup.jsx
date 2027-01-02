@@ -28,7 +28,7 @@ export default function WarrantyLookup({ claim }) {
   const [expandedEntry, setExpandedEntry] = useState(null);
   const inputId = useId();
   const serial = serialInput.trim();
-  const validSerial = /^[A-Z0-9-]{4,60}$/i.test(serial);
+  const validSerial = /^[A-Z0-9 -]{4,60}$/i.test(serial) && serial.replace(/[\s-]/g, '').length >= 4;
   const [result, setResult] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const active = useRef(null);
   useEffect(() => { setResult(null); setError(''); setBusy(false); setExpandedEntry(null); return () => active.current?.abort(); }, [claim?.id, serial]);
@@ -37,7 +37,7 @@ export default function WarrantyLookup({ claim }) {
     active.current?.abort();
     const controller = new AbortController(); active.current = controller;
     setBusy(true); setError(''); setResult(null); setExpandedEntry(null);
-    const query = new URLSearchParams({ serial, mode: 'partial', ...(claim?.id ? { claimId: claim.id } : {}) });
+    const query = new URLSearchParams({ serial, mode: 'partial', searchBy: 'all', ...(claim?.id ? { claimId: claim.id } : {}) });
     try { const data = await api(`/api/warranty-lookup?${query}`, { signal: controller.signal, timeoutMs: 30000 });
       if (!controller.signal.aborted) setResult(data);
     } catch (error) { if (!controller.signal.aborted) setError(error.message); }
@@ -46,9 +46,9 @@ export default function WarrantyLookup({ claim }) {
   return <section className={`warranty-lookup${claim ? '' : ' warranty-standalone'}`} aria-label="Warranty Registration">
     {claim && <div className="warranty-lookup-heading"><h3>Warranty Registration</h3></div>}
     <form className="warranty-search" onSubmit={event => { event.preventDefault(); lookup(); }}>
-      <label htmlFor={inputId}>Battery Serial Number</label>
+      <label htmlFor={inputId}>Battery Serial Number / Car Plate</label>
       <div className="warranty-search-controls">
-        <Input id={inputId} value={serialInput} placeholder="Enter minimum 4 digits serial number" autoComplete="off" maxLength={60}
+        <Input id={inputId} value={serialInput} placeholder="Serial number or car plate (min. 4 characters)" autoComplete="off" maxLength={60}
           onChange={event => setSerialInput(event.target.value.toUpperCase())} allowClear />
         <AppButton className="primary" htmlType="submit" disabled={!validSerial} loading={busy} icon={<Search size={16} aria-hidden="true" />}>Search</AppButton>
       </div>
@@ -56,11 +56,11 @@ export default function WarrantyLookup({ claim }) {
     <div role="status" aria-live="polite">
       {busy && <p>Checking both registration forms…</p>}
       {error && <p className="warranty-error">Lookup unavailable: {error}</p>}
-      {result?.status === 'not_found' && <p>No matching registration found for {result.serial} in either form.</p>}
+      {result?.status === 'not_found' && <p>No matching registration found for {result.query || result.serial}.</p>}
       {result?.records.length > 0 && <p className={result.partial ? 'warranty-candidates-note' : 'warranty-found'}>
         {result.partial ? 'Possible registrations' : 'Registration found'} · {result.records.length} {result.partial ? 'shown' : result.records.length === 1 ? 'match' : 'matches'}
       </p>}
-      {result?.hasMore && <p className="warranty-hint">More matches are available. Enter more of the serial number to narrow the results. Showing up to 20.</p>}
+      {result?.hasMore && <p className="warranty-hint">More registrations may match. Enter more of the serial number or car plate to narrow the results. Showing up to 20.</p>}
       {result?.unavailableForms.length > 0 && <p className="warranty-error">Search incomplete. {result.unavailableForms.map(form => `Form ${form.formId}: ${form.message}`).join(' ')}</p>}
     </div>
     {result?.partial && result.records.length > 0 && <div className="warranty-candidates" aria-label="Matching registrations">
@@ -71,7 +71,7 @@ export default function WarrantyLookup({ claim }) {
         return <div className="warranty-candidate-item" key={key}>
         <button type="button" className="warranty-candidate" aria-expanded={expanded} aria-controls={expanded ? detailsId : undefined}
           onClick={() => setExpandedEntry(current => current === key ? null : key)}>
-          <span className="warranty-candidate-serial"><strong>{record.serial}</strong><small>{record.formName}{record.exactMatch ? ' · Exact match' : ''}</small></span>
+          <span className="warranty-candidate-serial"><strong>{record.serial || 'Serial not recorded'}</strong>{record.vehicleNumber && <small>Plate: {record.vehicleNumber}</small>}<small>{record.formName}{record.exactMatch ? record.matchType === 'plate' ? ' · Exact plate match' : ' · Exact match' : ''}</small></span>
           <span>{record.batteryModel || '—'}<small>Purchased {formatDisplayDate(record.purchaseDate)}</small></span>
           <span>{record.dealer || '—'}<small>Submitted {formatDisplayDate(record.registeredAt?.slice(0,10))}</small></span>
           <span className="warranty-candidate-action">{expanded ? 'Hide Details' : 'View Details'}<ChevronDown size={15} aria-hidden="true" className={expanded ? 'expanded' : ''} /></span>

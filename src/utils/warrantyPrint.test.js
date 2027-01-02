@@ -13,7 +13,13 @@ test('half-page print contains only the selected registration and keeps submissi
   assert.match(html, /Submission Date<\/dt><dd>13-07-2025/);
   assert.match(html, /Mileage \(km\)<\/dt><dd>0/);
   assert.match(html, /Entry 9721/);
-  assert.ok(!warrantyRegistrationFields(registration).some(([label]) => label === 'Vehicle Number'));
+  assert.ok(!warrantyRegistrationFields(registration).some(([label]) => label === 'Car Plate'));
+});
+
+test('registration details and print include the registered car plate', () => {
+  const record = { ...registration, vehicleNumber: 'ABC 1234' };
+  assert.deepEqual(warrantyRegistrationFields(record).find(([label]) => label === 'Car Plate'), ['Car Plate', 'ABC 1234']);
+  assert.match(warrantyPrintHtml(record), /Car Plate<\/dt><dd>ABC 1234/);
 });
 
 test('print safely escapes registration text without loading external scripts or attachments', () => {

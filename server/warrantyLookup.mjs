@@ -3,6 +3,15 @@ const forms = {
   '14': { name: 'MF Power', model: '60', dealer: '39', mileage: '61' },
 };
 const serialKey = value => String(value || '').trim().toUpperCase();
+const plateKey = value => serialKey(value).replace(/[\s-]/g, '');
+export function validateWarrantySearch(value, { partial = false, searchBy = 'serial' } = {}) {
+  if (!['serial', 'all'].includes(searchBy)) throw problem('Select a valid registration search.', 400);
+  const query = serialKey(value);
+  const valid = searchBy === 'all' ? /^[A-Z0-9 -]{3,60}$/.test(query) : /^[A-Z0-9-]{3,60}$/.test(query);
+  if (!valid || plateKey(query).length < 3) throw problem('Enter a valid battery serial number or car plate.', 400);
+  if (partial && plateKey(query).length < 4) throw problem('Enter at least 4 characters of the serial number or car plate.', 400);
+  return query;
+}
 function problem(message, status = 502) { return Object.assign(new Error(message), { status }); }
 
 export function createWarrantyLookup(config, request = fetch) {
@@ -19,12 +28,21 @@ export function createWarrantyLookup(config, request = fetch) {
       try { return new URL(value).origin === base.origin; } catch { return false; }
     });
   }
-  async function searchForm(id, serial, partial = false) {
+  async function searchForm(id, query, partial = false, field = 'serial') {
     const mapping = forms[id], records = [];
-    for (let offset = 0; offset < 200; offset += 50) {
+    const serial = field === 'plate' ? plateKey(query) : serialKey(query).replace(/\s/g, '');
+    const fieldId = field === 'plate' ? mapping.vehicle : '51';
+    const parts = serial.match(/[A-Z]+|[0-9]+/g) || [];
+    const filters = field !== 'plate' ? [{ key: fieldId, value: serial, operator: partial ? 'CONTAINS' : '=' }]
+      : partial ? parts.map(value => ({ key: fieldId, value, operator: 'CONTAINS' }))
+      : [...new Set([serialKey(query), serial, parts.join(' '), parts.join('-')])].map(value => ({ key: fieldId, value, operator: '=' }));
+    const fieldFilters = field === 'plate' && !partial && filters.length > 1 ? { ...filters, mode: 'any' } : filters;
+    const pageSize = partial ? 21 : 50;
+    let hasMore = false;
+    for (let offset = 0; offset < 200; offset += pageSize) {
       const url = new URL(`/wp-json/gf/v2/forms/${id}/entries`, base);
-      url.searchParams.set('search', JSON.stringify({ status: 'active', field_filters: [{ key: '51', value: serial, operator: partial ? 'CONTAINS' : '=' }] }));
-      url.searchParams.set('paging[page_size]', partial ? '21' : '50');
+      url.searchParams.set('search', JSON.stringify({ status: 'active', field_filters: fieldFilters }));
+      url.searchParams.set('paging[page_size]', String(pageSize));
       url.searchParams.set('paging[offset]', String(offset));
       url.searchParams.set('sorting[key]', 'date_created');
       url.searchParams.set('sorting[direction]', 'DESC');
@@ -40,28 +58,29 @@ export function createWarrantyLookup(config, request = fetch) {
       try { data = await response.json(); } catch { throw problem('WordPress returned an invalid response.'); }
       if (!Array.isArray(data.entries)) throw problem('WordPress returned an invalid response.');
       for (const entry of data.entries) {
-        const entrySerial = serialKey(entry['51']);
-        if (String(entry.form_id) !== id || !(partial ? entrySerial.includes(serial) : entrySerial === serial)) continue;
+        const entryValue = field === 'plate' ? plateKey(entry[fieldId]) : serialKey(entry[fieldId]);
+        if (String(entry.form_id) !== id || !(partial ? entryValue.includes(serial) : entryValue === serial)) continue;
         records.push({ entryId: String(entry.id), formId: id, formName: mapping.name, serial: entry['51'],
           registeredAt: entry.date_created || '', purchaseDate: entry['56'] || '',
           batteryModel: entry[mapping.model] || '', dealer: entry[mapping.dealer] || '',
           carModel: entry['52'] || '', productionYear: entry['53'] || '', mileage: entry[mapping.mileage] || '',
-          vehicleNumber: mapping.vehicle ? entry[mapping.vehicle] || '' : '', proofOfPurchase: fileLinks(entry['55']), exactMatch: entrySerial === serial });
+          vehicleNumber: mapping.vehicle ? entry[mapping.vehicle] || '' : '', proofOfPurchase: fileLinks(entry['55']), exactMatch: entryValue === serial, matchType: field });
       }
-      if (partial) return { records, hasMore: Number(data.total_count) > data.entries.length || data.entries.length >= 21 };
-      if (offset + data.entries.length >= Number(data.total_count) || data.entries.length < 50) return { records, hasMore: false };
+      hasMore = offset + data.entries.length < Number(data.total_count) || (!Number.isFinite(Number(data.total_count)) && data.entries.length >= pageSize);
+      if (partial && (field === 'serial' || records.length >= 21 || !hasMore)) return { records, hasMore };
+      if (!hasMore || data.entries.length < pageSize) return { records, hasMore: false };
     }
+    if (partial) return { records, hasMore };
     throw problem('Too many matching registrations. Please review the entries in WordPress.');
   }
-  return async (serialValue, { partial = false } = {}) => {
+  return async (serialValue, { partial = false, searchBy = 'serial' } = {}) => {
     if (!configured) throw problem('Warranty lookup is not configured. Check the backend Gravity Forms settings.', 503);
-    const serial = serialKey(serialValue);
-    if (!/^[A-Z0-9-]{3,60}$/.test(serial)) throw problem('This case needs a valid battery serial number.', 400);
-    if (partial && serial.length < 4) throw problem('Enter at least 4 characters for a partial serial search.', 400);
-    const outcomes = await Promise.allSettled([...new Set(ids)].map(async id => {
-      if (!partial) return searchForm(id, serial);
+    const serial = validateWarrantySearch(serialValue, { partial, searchBy });
+    const sources = [...new Set(ids)].flatMap(id => [{ id, field: 'serial' }, ...(searchBy === 'all' && forms[id].vehicle ? [{ id, field: 'plate' }] : [])]);
+    const outcomes = await Promise.allSettled(sources.map(async ({ id, field }) => {
+      if (!partial) return searchForm(id, serial, false, field);
       // Fetch exact matches separately so they cannot be hidden behind newer partial matches.
-      const [exact, candidates] = await Promise.all([searchForm(id, serial), searchForm(id, serial, true)]);
+      const [exact, candidates] = await Promise.all([searchForm(id, serial, false, field), searchForm(id, serial, true, field)]);
       const unique = new Map([...exact.records, ...candidates.records].map(record => [record.entryId, record]));
       return { records: [...unique.values()], hasMore: candidates.hasMore };
     }));
@@ -69,11 +88,17 @@ export function createWarrantyLookup(config, request = fetch) {
     let hasMore = false;
     outcomes.forEach((outcome, index) => {
       if (outcome.status === 'fulfilled') { records.push(...outcome.value.records); hasMore ||= outcome.value.hasMore; }
-      else unavailableForms.push({ formId: [...new Set(ids)][index], message: outcome.reason.message });
+      else unavailableForms.push({ formId: sources[index].id, searchField: sources[index].field, message: outcome.reason.message });
     });
-    records.sort((a,b) => Number(b.exactMatch) - Number(a.exactMatch) || b.registeredAt.localeCompare(a.registeredAt));
-    hasMore ||= partial && records.length > 20;
-    return { serial, records: partial ? records.slice(0,20) : records, partial, hasMore, unavailableForms,
-      status: records.length ? 'found' : unavailableForms.length ? 'unavailable' : 'not_found', checkedAt: new Date().toISOString() };
+    const unique = new Map();
+    for (const record of records) {
+      const key = `${record.formId}-${record.entryId}`, previous = unique.get(key);
+      if (!previous || record.exactMatch && !previous.exactMatch) unique.set(key, record);
+    }
+    const matches = [...unique.values()];
+    matches.sort((a,b) => Number(b.exactMatch) - Number(a.exactMatch) || b.registeredAt.localeCompare(a.registeredAt));
+    hasMore ||= partial && matches.length > 20;
+    return { serial, query: serial, records: partial ? matches.slice(0,20) : matches, partial, hasMore, unavailableForms,
+      status: matches.length ? 'found' : unavailableForms.length ? 'unavailable' : hasMore ? 'incomplete' : 'not_found', checkedAt: new Date().toISOString() };
   };
 }

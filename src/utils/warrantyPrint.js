@@ -3,7 +3,7 @@ import { formatDisplayDate } from './claimFormatting.js';
 export function warrantyRegistrationFields(record) {
   return [['Serial Number', record.serial], ['Purchase Date', formatDisplayDate(record.purchaseDate)],
     ['Submission Date', formatDisplayDate(record.registeredAt?.slice(0,10))], ['Battery Model',record.batteryModel],
-    ['Dealer / Shop',record.dealer], ['Car Model',record.carModel], ['Vehicle Number',record.vehicleNumber],
+    ['Dealer / Shop',record.dealer], ['Car Model',record.carModel], ['Car Plate',record.vehicleNumber],
     ['Mileage (km)',record.mileage], ['Car Production Year',record.productionYear]]
     .filter(([,value]) => value !== '' && value != null && value !== 'Not Recorded');
 }
